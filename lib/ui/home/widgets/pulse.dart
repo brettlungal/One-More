@@ -1,26 +1,37 @@
 import 'package:flutter/material.dart';
 
-class Pulse extends StatefulWidget{
-  const Pulse({super.key, this.isAnimating = true});
+class Pulse extends StatefulWidget {
+  const Pulse({
+    super.key,
+    this.isAnimating = true,
+    this.color = const Color(0xFFFF5C67),
+    this.size = 240,
+  });
 
   final bool isAnimating;
+  final Color color;
+  final double size;
 
   @override
   State<Pulse> createState() => _PulseState();
 }
 
-class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin{
+class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
 
   @override
-  void initState(){
+  void initState() {
     super.initState();
 
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    );
+    if (widget.isAnimating) _controller.repeat();
   }
 
   @override
-  void dispose(){
+  void dispose() {
     _controller.dispose();
     super.dispose();
   }
@@ -47,10 +58,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin{
 
         return Transform.scale(
           scale: scale,
-          child: Opacity(
-            opacity: opacity,
-            child: child,
-          ),
+          child: Opacity(opacity: opacity, child: child),
         );
       },
       child: Container(
@@ -58,10 +66,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin{
         height: 50,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(
-            color: Colors.red,
-            width: 2,
-          ),
+          border: Border.all(color: widget.color, width: 2),
         ),
       ),
     );
@@ -69,9 +74,10 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin{
 
   @override
   Widget build(BuildContext context) {
+    final diameter = widget.size * 0.21;
     return SizedBox(
-      width: 280,
-      height: 280,
+      width: widget.size,
+      height: widget.size,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -80,14 +86,14 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin{
           Hero(
             tag: 'game-pulse',
             child: Container(
-              width: 50,
-              height: 50,
-              decoration: const BoxDecoration(
-                color: Colors.red,
+              width: diameter,
+              height: diameter,
+              decoration: BoxDecoration(
+                color: widget.color,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: Color(0x55FF0000),
+                    color: widget.color.withValues(alpha: 0.33),
                     blurRadius: 20,
                     spreadRadius: 4,
                   ),

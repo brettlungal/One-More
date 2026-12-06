@@ -5,6 +5,7 @@ class Obstacle {
     this.width = 24,
     this.height = 80,
     this.scored = false,
+    this.perfectlyJumped = false,
   });
 
   double x;
@@ -12,4 +13,5 @@ class Obstacle {
   final double width;
   final double height;
   bool scored;
+  bool perfectlyJumped;
 }

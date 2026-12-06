@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:one_more/ui/home/home.dart';
 
@@ -15,7 +14,13 @@ class MyApp extends StatelessWidget {
       title: 'ONE MORE',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.red),
+        brightness: Brightness.dark,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFFFF5C67),
+          brightness: Brightness.dark,
+        ),
+        scaffoldBackgroundColor: const Color(0xFF0A0F1D),
+        useMaterial3: true,
       ),
       home: const Home(),
     );
