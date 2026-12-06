@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -5,9 +7,42 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val signingProperties = Properties()
+val signingPropertiesFile = rootProject.file("key.properties")
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.inputStream().use { signingProperties.load(it) }
+}
+
+val releaseBuildRequested =
+    gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }
+if (releaseBuildRequested) {
+    if (!signingPropertiesFile.isFile) {
+        throw GradleException(
+            "Release signing is not configured. Create android/key.properties using android/key.properties.example.",
+        )
+    }
+
+    val requiredSigningProperties =
+        listOf("storePassword", "keyPassword", "keyAlias", "storeFile")
+    val missingSigningProperties =
+        requiredSigningProperties.filter {
+            signingProperties.getProperty(it).isNullOrBlank()
+        }
+    if (missingSigningProperties.isNotEmpty()) {
+        throw GradleException(
+            "Missing ${missingSigningProperties.joinToString()} in android/key.properties.",
+        )
+    }
+
+    val uploadKeystore = rootProject.file(signingProperties.getProperty("storeFile"))
+    if (!uploadKeystore.isFile) {
+        throw GradleException("Upload keystore not found: ${uploadKeystore.path}")
+    }
+}
+
 android {
-    namespace = "com.example.one_more"
-    compileSdk = flutter.compileSdkVersion
+    namespace = "com.lungallabs.onemore"
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -20,21 +55,30 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.one_more"
+        applicationId = "com.lungallabs.onemore"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
-        targetSdk = flutter.targetSdkVersion
+        minSdk = 24
+        targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            val storeFilePath = signingProperties.getProperty("storeFile")
+            if (storeFilePath != null) {
+                storeFile = rootProject.file(storeFilePath)
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

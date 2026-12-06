@@ -53,10 +53,32 @@ Before publishing:
 
 1. Create an AdMob app and rewarded and interstitial ad units for each store
    platform.
+   The Android application ID and iOS bundle ID are both
+   `com.lungallabs.onemore`. This is not an AdMob App ID: AdMob App IDs have
+   Google's `ca-app-pub-...~...` format and must be copied from your AdMob
+   account.
 2. Replace the sample `APPLICATION_ID` in
    `android/app/src/main/AndroidManifest.xml` and `GADApplicationIdentifier`
    in `ios/Runner/Info.plist` with your production AdMob app IDs.
-3. Build with your production rewarded-ad unit IDs:
+3. Configure Android release signing before uploading to Google Play. If this
+   app already has an upload key registered in Play Console, keep using that
+   key. Otherwise, generate a new upload key and register it with Play Console:
+
+   ```powershell
+   keytool -genkeypair -v -keystore android\upload-keystore.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   Copy-Item android\key.properties.example android\key.properties
+   ```
+
+   Edit `android/key.properties` with the passwords used for the key. Keep
+   both `key.properties` and `upload-keystore.jks` private; they are excluded
+   from Git. Then build a signed Android App Bundle:
+
+   ```powershell
+   flutter build appbundle --release
+   ```
+
+   The bundle is at `build\app\outputs\bundle\release\app-release.aab`.
+4. Build with your production rewarded-ad unit IDs:
 
    ```sh
    flutter build appbundle \
@@ -71,10 +93,10 @@ Before publishing:
      --dart-define=ADMOB_INTERSTITIAL_IOS=ca-app-pub-.../...
    ```
 
-4. Configure the required consent messages in AdMob Privacy & messaging and
+5. Configure the required consent messages in AdMob Privacy & messaging and
    provide a privacy-options entry point if UMP requires one (the app shows it
    automatically when required).
-5. Publish a privacy policy and accurately complete Apple App Privacy and
+6. Publish a privacy policy and accurately complete Apple App Privacy and
    Google Play Data safety disclosures for the ad SDK's data practices. Review
    your target regions, audience settings, and store policies before release.
 
@@ -89,6 +111,9 @@ Install Flutter 3.29 or newer, then run:
 flutter pub get
 flutter run
 ```
+
+Android builds require Android 7.0 (API level 24) or newer and target API
+level 36 for Google Play.
 
 The app also supports Flutter's web and desktop targets. To run its checks:
 

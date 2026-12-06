@@ -1,4 +1,4 @@
-package com.example.one_more
+package com.lungallabs.onemore
 
 import io.flutter.embedding.android.FlutterActivity
 
