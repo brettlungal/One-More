@@ -1,89 +1,91 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#111A32"/>
-      <stop offset="0.55" stop-color="#090F20"/>
-      <stop offset="1" stop-color="#191332"/>
+      <stop offset="0" stop-color="#181c42"/>
+      <stop offset="0.5" stop-color="#0b1023"/>
+      <stop offset="1" stop-color="#241238"/>
     </linearGradient>
-    <radialGradient id="ambient" cx="0.72" cy="0.26" r="0.76">
-      <stop offset="0" stop-color="#3C62A0" stop-opacity="0.42"/>
-      <stop offset="0.56" stop-color="#242E68" stop-opacity="0.12"/>
-      <stop offset="1" stop-color="#111A32" stop-opacity="0"/>
+    <radialGradient id="ambient" cx="0.55" cy="0.5" r="0.62">
+      <stop offset="0" stop-color="#423d78" stop-opacity="0.62"/>
+      <stop offset="0.58" stop-color="#282859" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#0b1023" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="floor" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#40C9E8" stop-opacity="0"/>
-      <stop offset="0.45" stop-color="#61DDF5" stop-opacity="0.75"/>
-      <stop offset="1" stop-color="#B88CFF" stop-opacity="0.1"/>
+    <radialGradient id="runner" cx="0.28" cy="0.18" r="0.9">
+      <stop offset="0" stop-color="#ffc38e"/>
+      <stop offset="0.24" stop-color="#ff8b79"/>
+      <stop offset="0.65" stop-color="#ff5c73"/>
+      <stop offset="1" stop-color="#df3d78"/>
+    </radialGradient>
+    <linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd966"/>
+      <stop offset="0.48" stop-color="#ff8a45"/>
+      <stop offset="1" stop-color="#ff4c9b"/>
     </linearGradient>
-    <linearGradient id="trail" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#B88CFF" stop-opacity="0.08"/>
-      <stop offset="0.54" stop-color="#61DDF5" stop-opacity="0.9"/>
-      <stop offset="1" stop-color="#A7F2FF" stop-opacity="0.95"/>
-    </linearGradient>
-    <linearGradient id="orb" x1="0.15" y1="0.05" x2="0.9" y2="1">
-      <stop offset="0" stop-color="#FFE28A"/>
-      <stop offset="0.42" stop-color="#FFB44D"/>
-      <stop offset="1" stop-color="#FF5D67"/>
+    <linearGradient id="motion" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff6c5e" stop-opacity="0"/>
+      <stop offset="0.48" stop-color="#ff8748" stop-opacity="0.95"/>
+      <stop offset="0.78" stop-color="#fd4c9c" stop-opacity="0.82"/>
+      <stop offset="1" stop-color="#a35cff" stop-opacity="0.08"/>
     </linearGradient>
     <linearGradient id="obstacle" x1="0" y1="0" x2="0.8" y2="1">
-      <stop offset="0" stop-color="#FF8A69"/>
-      <stop offset="1" stop-color="#EF4D72"/>
+      <stop offset="0" stop-color="#ff9a5d"/>
+      <stop offset="1" stop-color="#f44d70"/>
     </linearGradient>
-    <filter id="softGlow" x="-80%" y="-80%" width="260%" height="260%">
+    <linearGradient id="groundLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff704f"/>
+      <stop offset="0.48" stop-color="#54d8f2"/>
+      <stop offset="1" stop-color="#b55cff"/>
+    </linearGradient>
+    <filter id="largeGlow" x="-80%" y="-80%" width="260%" height="260%">
       <feGaussianBlur stdDeviation="30"/>
     </filter>
-    <filter id="orbShadow" x="-60%" y="-60%" width="220%" height="220%">
-      <feGaussianBlur stdDeviation="24"/>
+    <filter id="runnerGlow" x="-55%" y="-55%" width="210%" height="210%">
+      <feGaussianBlur stdDeviation="20"/>
     </filter>
-    <filter id="blockShadow" x="-50%" y="-50%" width="200%" height="220%">
-      <feGaussianBlur stdDeviation="22"/>
+    <filter id="coinGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="17"/>
     </filter>
   </defs>
 
   <rect width="1024" height="1024" fill="url(#background)"/>
   <rect width="1024" height="1024" fill="url(#ambient)"/>
 
-  <g fill="#D9F8FF">
-    <circle cx="776" cy="187" r="5" opacity="0.7"/>
-    <circle cx="876" cy="292" r="3" opacity="0.55"/>
-    <circle cx="680" cy="115" r="3" opacity="0.5"/>
-    <circle cx="923" cy="454" r="4" opacity="0.32"/>
-    <circle cx="566" cy="187" r="2.5" opacity="0.45"/>
+  <g fill="#e1eaff">
+    <circle cx="107" cy="304" r="4" opacity="0.5"/>
+    <circle cx="896" cy="261" r="5" opacity="0.68"/>
+    <circle cx="802" cy="374" r="3" opacity="0.48"/>
+    <circle cx="184" cy="445" r="3" opacity="0.42"/>
+    <circle cx="951" cy="430" r="3" opacity="0.46"/>
+    <circle cx="662" cy="287" r="2.5" opacity="0.45"/>
   </g>
 
-  <g fill="none" stroke-linecap="round">
-    <path d="M75 366 271 302" stroke="#61DDF5" stroke-width="9" opacity="0.13"/>
-    <path d="M54 426 223 371" stroke="#B88CFF" stroke-width="6" opacity="0.17"/>
-    <path d="M786 398 955 344" stroke="#61DDF5" stroke-width="7" opacity="0.14"/>
-    <path d="M779 465 999 394" stroke="#B88CFF" stroke-width="5" opacity="0.16"/>
-    <path d="M166 550 C241 531 276 483 318 431" stroke="#61DDF5" stroke-width="50" opacity="0.16" filter="url(#softGlow)"/>
-    <path d="M149 566 C224 547 270 502 314 445" stroke="url(#trail)" stroke-width="18" opacity="0.86"/>
-    <path d="M155 612 C234 581 279 540 325 482" stroke="#B88CFF" stroke-width="8" opacity="0.58"/>
-    <path d="M180 650 C249 622 292 586 334 534" stroke="#61DDF5" stroke-width="5" opacity="0.42"/>
-  </g>
+  <path d="M37 575 C175 510 290 478 397 469" fill="none" stroke="url(#motion)" stroke-width="76" stroke-linecap="round" opacity="0.44" filter="url(#largeGlow)"/>
+  <path d="M31 571 C177 512 291 480 397 470" fill="none" stroke="url(#motion)" stroke-width="31" stroke-linecap="round"/>
+  <path d="M72 639 C192 588 294 554 406 536" fill="none" stroke="#a856ff" stroke-width="12" stroke-linecap="round" opacity="0.72"/>
+  <path d="M118 687 C235 642 325 611 427 593" fill="none" stroke="#ffb24f" stroke-width="7" stroke-linecap="round" opacity="0.68"/>
 
-  <path d="M0 775 C204 760 343 784 512 774 C699 763 832 764 1024 780 L1024 1024 0 1024Z" fill="#080D1A" opacity="0.75"/>
-  <path d="M0 777 C204 762 343 786 512 776 C699 765 832 766 1024 782" fill="none" stroke="url(#floor)" stroke-width="8"/>
-  <path d="M0 796 C226 780 384 804 565 793 C749 782 884 784 1024 799" fill="none" stroke="#20304B" stroke-width="3" opacity="0.9"/>
+  <path d="M0 826 H1024 V1024 H0Z" fill="#080d1a"/>
+  <path d="M0 826 H1024" fill="none" stroke="url(#groundLight)" stroke-width="10" opacity="0.96"/>
+  <path d="M0 849 C226 833 405 855 595 841 C752 830 889 838 1024 850" fill="none" stroke="#31345c" stroke-width="5" opacity="0.92"/>
+  <ellipse cx="565" cy="817" rx="191" ry="25" fill="#50d8f1" opacity="0.2" filter="url(#largeGlow)"/>
 
-  <ellipse cx="791" cy="803" rx="125" ry="25" fill="#FF5D67" opacity="0.32" filter="url(#blockShadow)"/>
-  <rect x="694" y="573" width="174" height="218" rx="34" fill="url(#obstacle)"/>
-  <path d="M722 594 H840" stroke="#FFD2B4" stroke-width="9" stroke-linecap="round" opacity="0.66"/>
-  <path d="M713 646 V748" stroke="#FFB18D" stroke-width="7" stroke-linecap="round" opacity="0.36"/>
+  <ellipse cx="760" cy="818" rx="96" ry="20" fill="#ff536f" opacity="0.48" filter="url(#largeGlow)"/>
+  <rect x="700" y="646" width="120" height="180" rx="16" fill="url(#obstacle)"/>
+  <path d="M717 666 H803" fill="none" stroke="#ffe0bf" stroke-width="8" stroke-linecap="round" opacity="0.76"/>
+  <path d="M717 689 V781" fill="none" stroke="#ffd0b0" stroke-width="6" stroke-linecap="round" opacity="0.38"/>
 
-  <ellipse cx="389" cy="765" rx="144" ry="26" fill="#61DDF5" opacity="0.28" filter="url(#softGlow)"/>
-  <ellipse cx="389" cy="768" rx="116" ry="15" fill="#050A16" opacity="0.76"/>
+  <circle cx="574" cy="472" r="190" fill="#ff4f86" opacity="0.46" filter="url(#runnerGlow)"/>
+  <circle cx="574" cy="454" r="166" fill="url(#runner)" stroke="#ffb3a5" stroke-width="5" stroke-opacity="0.48"/>
+  <ellipse cx="520" cy="387" rx="52" ry="24" transform="rotate(-29 520 387)" fill="#fff5e8" opacity="0.74"/>
+  <path d="M602 345 496 503 H558 L518 585 649 429 H584Z" fill="#121426"/>
+  <path d="M607 353 504 506 H562 L528 571 640 432 H580Z" fill="#1b1830" opacity="0.52"/>
 
-  <circle cx="390" cy="455" r="186" fill="#FF704F" opacity="0.5" filter="url(#orbShadow)"/>
-  <circle cx="390" cy="438" r="160" fill="url(#orb)"/>
-  <circle cx="390" cy="438" r="160" fill="none" stroke="#FFE8B4" stroke-width="8" opacity="0.72"/>
-  <ellipse cx="339" cy="352" rx="55" ry="25" transform="rotate(-32 339 352)" fill="#FFF6D8" opacity="0.66"/>
-  <path d="M422 318 C462 343 486 388 485 431" fill="none" stroke="#FFF2CA" stroke-width="9" stroke-linecap="round" opacity="0.48"/>
+  <circle cx="871" cy="551" r="68" fill="#ffae35" opacity="0.42" filter="url(#coinGlow)"/>
+  <circle cx="871" cy="551" r="48" fill="#ffc857" stroke="#fff0a0" stroke-width="5"/>
+  <circle cx="871" cy="551" r="35" fill="none" stroke="#e9912d" stroke-width="4" opacity="0.88"/>
+  <ellipse cx="858" cy="535" rx="8" ry="4" transform="rotate(-35 858 535)" fill="#fff2c4" opacity="0.9"/>
 
-  <path d="M422 329 332 470 H394 L364 552 465 411 H398Z" fill="#142039" opacity="0.96"/>
-  <path d="M423 350 353 458 H408 L389 514 443 423 H387Z" fill="#FFF0B7"/>
-
-  <path d="M855 502 875 539 916 547 885 575 891 616 855 596 819 616 826 575 795 547 836 539Z" fill="#FFD166"/>
-  <circle cx="623" cy="534" r="10" fill="#61DDF5" opacity="0.85"/>
-  <circle cx="648" cy="562" r="5" fill="#B88CFF" opacity="0.9"/>
+  <text x="512" y="174" text-anchor="middle" fill="#fff8ed" font-family="Arial Black, Arial, sans-serif" font-size="108" font-style="italic" font-weight="900" letter-spacing="-5">
+    ONE<tspan fill="url(#wordmark)" dx="24">MORE</tspan>
+  </text>
 </svg>

@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 class WorldBackdropPainter extends CustomPainter {
+  static const double _nearTerrainParallax = 0.33;
+
   const WorldBackdropPainter({
     required this.worldId,
     required this.elapsed,
@@ -56,17 +58,24 @@ class WorldBackdropPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, background);
 
     final horizon = size.height * 0.66;
+    final terrainPhase = switch (worldId) {
+      'world_dusk' => 0.9,
+      'world_arctic' => 1.8,
+      'world_inferno' => 2.7,
+      _ => 0.2,
+    };
     _paintSkyFeature(canvas, size, horizon, palette.accent);
-    _paintRidges(canvas, size, horizon, palette.far, 0.055, 0.16);
+    _paintRidges(canvas, size, horizon, palette.far, 0.055, 0.16, terrainPhase);
     _paintRidges(
       canvas,
       size,
       horizon + size.height * 0.08,
       palette.near,
-      0.12,
-      0.25,
+      _nearTerrainParallax,
+      0.22,
+      terrainPhase + 1.1,
     );
-    _paintMovingLandmarks(canvas, size, horizon, palette.accent);
+    _paintMovingLandmarks(canvas, size, horizon, palette.accent, terrainPhase);
     _paintSpeedTrack(canvas, size, horizon, palette.accent);
   }
 
@@ -136,6 +145,23 @@ class WorldBackdropPainter extends CustomPainter {
     }
   }
 
+  double _ridgeSurfaceY(
+    double x,
+    double scroll,
+    Size size,
+    double baseline,
+    double amplitude,
+    double phase,
+  ) {
+    final period = math.max(size.width * 0.85, 1.0);
+    final angle = (x + scroll) * math.pi * 2 / period + phase;
+    final wave =
+        math.sin(angle) * 0.58 +
+        math.sin(angle * 2.17 + phase * 0.83) * 0.26 +
+        math.sin(angle * 3.1 - phase * 0.42) * 0.16;
+    return baseline - amplitude * wave;
+  }
+
   void _paintRidges(
     Canvas canvas,
     Size size,
@@ -143,19 +169,35 @@ class WorldBackdropPainter extends CustomPainter {
     Color color,
     double parallax,
     double amplitude,
+    double phase,
   ) {
-    final path = Path()..moveTo(0, size.height);
-    final cycle = size.width * 0.85;
-    final shift = elapsed * speed * parallax % cycle;
-    final points = (size.width / 60).ceil() + 4;
-    for (var index = -2; index < points; index++) {
-      final x = index * 60.0 - shift;
-      final variation = math.sin(index * 2.17 + worldId.hashCode % 13);
-      final peak = baseline - variation.abs() * size.height * amplitude;
-      path.lineTo(x, peak);
-      path.lineTo(x + 60, baseline + math.sin(index * 1.3) * 8);
+    final scroll = elapsed * speed * parallax;
+    final ridgeAmplitude = size.height * amplitude;
+    final path =
+        Path()
+          ..moveTo(0, size.height)
+          ..lineTo(
+            0,
+            _ridgeSurfaceY(0, scroll, size, baseline, ridgeAmplitude, phase),
+          );
+    for (var x = 24.0; x < size.width; x += 24) {
+      path.lineTo(
+        x,
+        _ridgeSurfaceY(x, scroll, size, baseline, ridgeAmplitude, phase),
+      );
     }
     path
+      ..lineTo(
+        size.width,
+        _ridgeSurfaceY(
+          size.width,
+          scroll,
+          size,
+          baseline,
+          ridgeAmplitude,
+          phase,
+        ),
+      )
       ..lineTo(size.width, size.height)
       ..close();
     canvas.drawPath(path, Paint()..color = color);
@@ -166,53 +208,133 @@ class WorldBackdropPainter extends CustomPainter {
     Size size,
     double horizon,
     Color accent,
+    double terrainPhase,
   ) {
-    final paint = Paint()..color = accent.withValues(alpha: 0.3);
-    final cycle = 180.0;
-    final shift = elapsed * speed * 0.33 % cycle;
-    for (var index = -1; index < size.width / cycle + 2; index++) {
-      final x = index * cycle - shift;
+    const spacing = 180.0;
+    final scroll = elapsed * speed * _nearTerrainParallax;
+    final landmarkOffset = scroll % spacing;
+    final landmarkStep = (scroll / spacing).floor();
+    final terrainScroll = scroll;
+    final terrainBaseline = horizon + size.height * 0.08;
+    final terrainAmplitude = size.height * 0.22;
+    final trackTop = horizon + size.height * 0.16;
+
+    for (var index = -1; index < size.width / spacing + 2; index++) {
+      final x = index * spacing - landmarkOffset;
+      final worldIndex = landmarkStep + index;
+      final variant = (worldIndex % 3 + 3) % 3;
+      final ridgeY = _ridgeSurfaceY(
+        x,
+        terrainScroll,
+        size,
+        terrainBaseline,
+        terrainAmplitude,
+        terrainPhase + 1.1,
+      );
+      final baseY = math.min(ridgeY, trackTop).toDouble();
+
       if (worldId == 'world_arctic') {
-        final path =
+        final width = 72.0 + variant * 12;
+        final height = 58.0 + variant * 9;
+        final peak =
             Path()
-              ..moveTo(x, horizon + 28)
-              ..lineTo(x + 45, horizon - 42)
-              ..lineTo(x + 90, horizon + 28)
+              ..moveTo(x, baseY)
+              ..lineTo(x + width * 0.56, baseY - height)
+              ..lineTo(x + width, baseY)
               ..close();
-        canvas.drawPath(path, paint);
+        canvas.drawPath(peak, Paint()..color = accent.withValues(alpha: 0.3));
+        final snowline =
+            Path()
+              ..moveTo(x + width * 0.56, baseY - height)
+              ..lineTo(x + width * 0.63, baseY - height * 0.35)
+              ..lineTo(x + width * 0.5, baseY - height * 0.48);
+        canvas.drawPath(
+          snowline,
+          Paint()
+            ..color = accent.withValues(alpha: 0.34)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round,
+        );
       } else if (worldId == 'world_dusk') {
-        final buildingHeight = 24.0 + (index.abs() % 3) * 16;
+        final paint = Paint()..color = accent.withValues(alpha: 0.3);
+        final buildingHeight = 34.0 + variant * 14;
         canvas.drawRect(
-          Rect.fromLTWH(x, horizon + 8, 24, buildingHeight),
+          Rect.fromLTWH(x + 10, baseY - buildingHeight, 26, buildingHeight),
           paint,
         );
         canvas.drawRect(
-          Rect.fromLTWH(x + 37, horizon + 2, 19, buildingHeight + 10),
+          Rect.fromLTWH(
+            x + 46,
+            baseY - buildingHeight * 0.76,
+            19,
+            buildingHeight * 0.76,
+          ),
           paint,
         );
+        final windowPaint =
+            Paint()..color = const Color(0xFFFFC857).withValues(alpha: 0.42);
+        for (var row = 0; row < 2; row++) {
+          canvas.drawRect(
+            Rect.fromLTWH(x + 16, baseY - buildingHeight + 9 + row * 12, 4, 4),
+            windowPaint,
+          );
+          canvas.drawRect(
+            Rect.fromLTWH(x + 26, baseY - buildingHeight + 9 + row * 12, 4, 4),
+            windowPaint,
+          );
+        }
       } else if (worldId == 'world_inferno') {
-        final path =
+        final width = 92.0 + variant * 10;
+        final peak =
             Path()
-              ..moveTo(x, horizon + 45)
-              ..lineTo(x + 48, horizon - 23)
-              ..lineTo(x + 92, horizon + 45)
+              ..moveTo(x, baseY)
+              ..lineTo(x + width * 0.52, baseY - 70 - variant * 8)
+              ..lineTo(x + width, baseY)
               ..close();
-        canvas.drawPath(path, paint);
+        canvas.drawPath(peak, Paint()..color = accent.withValues(alpha: 0.3));
+        final fissure =
+            Path()
+              ..moveTo(x + width * 0.52, baseY - 70 - variant * 8)
+              ..lineTo(x + width * 0.49, baseY - 28)
+              ..lineTo(x + width * 0.57, baseY - 14);
+        canvas.drawPath(
+          fissure,
+          Paint()
+            ..color = const Color(0xFFFF6B36).withValues(alpha: 0.78)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..strokeCap = StrokeCap.round,
+        );
         canvas.drawCircle(
-          Offset(x + 48, horizon + 22),
-          8,
+          Offset(x + width * 0.52, baseY - 19),
+          4,
           Paint()..color = const Color(0xFFFF6B36).withValues(alpha: 0.8),
         );
       } else {
-        final treeTop = horizon - 16 - (index.abs() % 3) * 8;
-        canvas.drawRect(Rect.fromLTWH(x + 30, treeTop, 7, 44), paint);
-        final tree =
-            Path()
-              ..moveTo(x + 5, treeTop + 14)
-              ..lineTo(x + 33, treeTop - 34)
-              ..lineTo(x + 62, treeTop + 14)
-              ..close();
-        canvas.drawPath(tree, paint);
+        const centerXOffset = 34.0;
+        final treeHeight = 67.0 + variant * 7;
+        final treeTop = baseY - treeHeight;
+        final treePaint = Paint()..color = accent.withValues(alpha: 0.34);
+        for (var tier = 0; tier < 3; tier++) {
+          final tierTop = treeTop + tier * 16;
+          final tierBottom = tierTop + 29;
+          final halfWidth = 12.0 + tier * 7 + variant * 2;
+          final branches =
+              Path()
+                ..moveTo(x + centerXOffset - halfWidth, tierBottom)
+                ..lineTo(x + centerXOffset, tierTop)
+                ..lineTo(x + centerXOffset + halfWidth, tierBottom)
+                ..close();
+          canvas.drawPath(branches, treePaint);
+        }
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(x + centerXOffset - 3, baseY - 19, 6, 19),
+            const Radius.circular(2),
+          ),
+          treePaint,
+        );
       }
     }
   }

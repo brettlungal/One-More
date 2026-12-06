@@ -202,20 +202,31 @@ void main() {
     expect(find.text('PRECISION 0/5'), findsOneWidget);
   });
 
-  testWidgets('tapping outside the start card starts the run', (tester) async {
+  testWidgets('swiping up from the ready screen starts and jumps', (
+    tester,
+  ) async {
     await tester.pumpWidget(const MyApp());
     await tester.pump();
     await _launchGame(tester);
 
     expect(find.text('START RUN'), findsOneWidget);
-    await tester.tapAt(const Offset(20, 300));
-    await tester.pump();
+    final player = find.byKey(const ValueKey('game-player'));
+    final groundTop = tester.getTopLeft(player).dy;
+    await tester.timedDragFrom(
+      const Offset(20, 300),
+      const Offset(0, -80),
+      const Duration(milliseconds: 100),
+    );
+    for (var frame = 0; frame < 12; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
 
     expect(find.text('START RUN'), findsNothing);
     expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(tester.getTopLeft(player).dy, lessThan(groundTop));
   });
 
-  testWidgets('tapping the playfield makes the player jump', (tester) async {
+  testWidgets('tapping the playfield does not trigger a jump', (tester) async {
     await tester.pumpWidget(const MyApp());
     await tester.pump();
     await _launchGame(tester);
@@ -225,11 +236,18 @@ void main() {
     final player = find.byKey(const ValueKey('game-player'));
     final groundTop = tester.getTopLeft(player).dy;
     await tester.tapAt(const Offset(400, 350));
-    for (var frame = 0; frame < 8; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
+    await tester.pump(const Duration(milliseconds: 16));
 
-    expect(tester.getTopLeft(player).dy, lessThan(groundTop));
+    expect(tester.getTopLeft(player).dy, closeTo(groundTop, 2));
+  });
+
+  testWidgets('longer upward swipes produce higher jumps', (tester) async {
+    final shortJumpHeight = await _measureJumpHeight(tester, 40);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    final longJumpHeight = await _measureJumpHeight(tester, 120);
+
+    expect(longJumpHeight, greaterThan(shortJumpHeight + 40));
   });
 
   testWidgets('player squashes for takeoff and stretches in the air', (
@@ -244,7 +262,11 @@ void main() {
     final playerShape = find.byKey(const ValueKey('game-player-shape'));
     final player = find.byKey(const ValueKey('game-player'));
     final groundTop = tester.getTopLeft(player).dy;
-    await tester.tapAt(const Offset(400, 350));
+    await tester.timedDragFrom(
+      const Offset(400, 350),
+      const Offset(0, -90),
+      const Duration(milliseconds: 100),
+    );
     await tester.pump(const Duration(milliseconds: 16));
 
     final anticipation = tester.widget<Transform>(playerShape).transform;
@@ -310,4 +332,31 @@ Future<void> _launchGame(
   await tester.tap(find.byKey(const ValueKey('contract-precision')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
+}
+
+Future<double> _measureJumpHeight(
+  WidgetTester tester,
+  double swipeDistance,
+) async {
+  await tester.pumpWidget(const MyApp());
+  await tester.pump();
+  await _launchGame(tester);
+  await tester.tap(find.text('START RUN'));
+  await tester.pump();
+
+  final player = find.byKey(const ValueKey('game-player'));
+  final groundTop = tester.getTopLeft(player).dy;
+  await tester.timedDragFrom(
+    const Offset(400, 350),
+    Offset(0, -swipeDistance),
+    const Duration(milliseconds: 100),
+  );
+
+  var maximumRise = 0.0;
+  for (var frame = 0; frame < 65; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+    final rise = groundTop - tester.getTopLeft(player).dy;
+    if (rise > maximumRise) maximumRise = rise;
+  }
+  return maximumRise;
 }

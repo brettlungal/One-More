@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#181c42"/>
+      <stop offset="0.5" stop-color="#0b1023"/>
+      <stop offset="1" stop-color="#241238"/>
+    </linearGradient>
+    <radialGradient id="ambient" cx="0.72" cy="0.52" r="0.68">
+      <stop offset="0" stop-color="#493b7d" stop-opacity="0.72"/>
+      <stop offset="0.66" stop-color="#27244f" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#0b1023" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wordmark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffd966"/>
+      <stop offset="0.48" stop-color="#ff8a45"/>
+      <stop offset="1" stop-color="#ff4c9b"/>
+    </linearGradient>
+    <radialGradient id="runner" cx="0.28" cy="0.18" r="0.9">
+      <stop offset="0" stop-color="#ffc38e"/>
+      <stop offset="0.24" stop-color="#ff8b79"/>
+      <stop offset="0.65" stop-color="#ff5c73"/>
+      <stop offset="1" stop-color="#df3d78"/>
+    </radialGradient>
+    <linearGradient id="obstacle" x1="0" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#ff9a5d"/>
+      <stop offset="1" stop-color="#f44d70"/>
+    </linearGradient>
+    <linearGradient id="motion" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff6c5e" stop-opacity="0"/>
+      <stop offset="0.48" stop-color="#ff8748" stop-opacity="0.98"/>
+      <stop offset="0.78" stop-color="#fd4c9c" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#a35cff" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="groundLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff704f"/>
+      <stop offset="0.48" stop-color="#54d8f2"/>
+      <stop offset="1" stop-color="#b55cff"/>
+    </linearGradient>
+    <filter id="largeGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="runnerGlow" x="-55%" y="-55%" width="210%" height="210%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+  </defs>
+
+  <rect width="1024" height="500" fill="url(#background)"/>
+  <rect width="1024" height="500" fill="url(#ambient)"/>
+
+  <g fill="#e1eaff">
+    <circle cx="609" cy="62" r="3" opacity="0.45"/>
+    <circle cx="806" cy="78" r="4" opacity="0.64"/>
+    <circle cx="958" cy="124" r="3" opacity="0.48"/>
+    <circle cx="879" cy="191" r="2.5" opacity="0.48"/>
+    <circle cx="716" cy="108" r="2.5" opacity="0.38"/>
+  </g>
+
+  <path d="M0 371 C139 344 247 365 365 349 C504 330 625 355 760 337 C865 323 952 335 1024 320 V500 H0Z" fill="#151a38"/>
+  <path d="M0 405 C177 379 301 398 430 383 C580 366 710 389 845 369 C922 358 982 368 1024 361 V500 H0Z" fill="#0b1023"/>
+  <path d="M0 421 H1024 V500 H0Z" fill="#080d1a"/>
+  <path d="M0 421 H1024" fill="none" stroke="url(#groundLight)" stroke-width="8" opacity="0.96"/>
+  <path d="M0 445 C239 429 417 451 614 436 C779 424 917 433 1024 446" fill="none" stroke="#34345c" stroke-width="4" opacity="0.9"/>
+
+  <path d="M367 307 C469 275 555 242 641 231" fill="none" stroke="url(#motion)" stroke-width="70" stroke-linecap="round" opacity="0.42" filter="url(#largeGlow)"/>
+  <path d="M365 305 C471 271 554 244 644 231" fill="none" stroke="url(#motion)" stroke-width="26" stroke-linecap="round"/>
+  <path d="M394 347 C498 316 570 294 652 283" fill="none" stroke="#ad5aff" stroke-width="11" stroke-linecap="round" opacity="0.74"/>
+  <path d="M428 377 C522 350 593 335 675 326" fill="none" stroke="#ffb24f" stroke-width="7" stroke-linecap="round" opacity="0.64"/>
+
+  <ellipse cx="819" cy="418" rx="55" ry="15" fill="#ff536f" opacity="0.42" filter="url(#largeGlow)"/>
+  <rect x="786" y="322" width="66" height="99" rx="11" fill="url(#obstacle)"/>
+  <path d="M797 338 H841" fill="none" stroke="#ffe0bf" stroke-width="6" stroke-linecap="round" opacity="0.76"/>
+
+  <circle cx="721" cy="240" r="105" fill="#ff4f86" opacity="0.43" filter="url(#runnerGlow)"/>
+  <circle cx="721" cy="221" r="88" fill="url(#runner)" stroke="#ffb3a5" stroke-width="4" stroke-opacity="0.48"/>
+  <ellipse cx="692" cy="185" rx="28" ry="13" transform="rotate(-29 692 185)" fill="#fff5e8" opacity="0.74"/>
+  <path d="M738 163 682 246 H716 L695 301 766 220 H729Z" fill="#121426"/>
+
+  <circle cx="925" cy="247" r="50" fill="#ffae35" opacity="0.35" filter="url(#largeGlow)"/>
+  <circle cx="925" cy="247" r="33" fill="#ffc857" stroke="#fff0a0" stroke-width="4"/>
+  <circle cx="925" cy="247" r="23" fill="none" stroke="#e9912d" stroke-width="3" opacity="0.88"/>
+  <ellipse cx="916" cy="236" rx="5" ry="2.5" transform="rotate(-35 916 236)" fill="#fff2c4" opacity="0.9"/>
+
+  <text x="61" y="143" fill="#fff8ed" font-family="Arial Black, Arial, sans-serif" font-size="82" font-style="italic" font-weight="900" letter-spacing="-3">ONE</text>
+  <text x="275" y="143" fill="url(#wordmark)" font-family="Arial Black, Arial, sans-serif" font-size="82" font-style="italic" font-weight="900" letter-spacing="-3">MORE</text>
+  <path d="M65 168 C201 187 340 187 511 162" fill="none" stroke="url(#wordmark)" stroke-width="7" stroke-linecap="round"/>
+  <text x="67" y="222" fill="#f2eaff" font-family="Arial, sans-serif" font-size="25" font-weight="800" letter-spacing="3.5">RUN. JUMP. GO AGAIN.</text>
+</svg>

@@ -61,8 +61,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   double _spawnAccumulator = 0;
   double _screenWidth = 0;
   double _screenHeight = 0;
+  double _swipeDistance = 0;
   double _playerLift = 0;
   double _playerVelocity = 0;
+  double _pendingJumpVelocity = 0;
   double _jumpAnticipation = 0;
   double _landingSquashTime = 0;
   double _perfectFeedbackTime = 0;
@@ -83,7 +85,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
   static const double _playerSize = 46;
   static const double _gravity = 1620;
-  static const double _jumpVelocity = 670;
+  static const double _minimumSwipeDistance = 24;
+  static const double _maximumSwipeDistance = 140;
+  static const double _minimumJumpVelocity = 520;
+  static const double _maximumJumpVelocity = 780;
   static const double _jumpAnticipationDuration = 0.075;
   static const double _landingSquashDuration = 0.18;
 
@@ -123,10 +128,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
     if (_playerLift > 0 || _playerVelocity > 0) {
       if (_playerVelocity >= 0) {
-        final stretch = (_playerVelocity / _jumpVelocity).clamp(0.0, 1.0);
+        final stretch = (_playerVelocity / _maximumJumpVelocity).clamp(
+          0.0,
+          1.0,
+        );
         return (1 - 0.1 * stretch, 1 + 0.18 * stretch);
       }
-      final fall = (-_playerVelocity / _jumpVelocity).clamp(0.0, 0.65);
+      final fall = (-_playerVelocity / _maximumJumpVelocity).clamp(0.0, 0.65);
       return (1 + 0.08 * fall, 1 - 0.1 * fall);
     }
 
@@ -237,7 +245,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       if (_jumpAnticipation > 0) {
         _jumpAnticipation = max(0, _jumpAnticipation - dt);
         if (_jumpAnticipation == 0 && _phase == _GamePhase.running) {
-          _playerVelocity = _jumpVelocity;
+          _playerVelocity = _pendingJumpVelocity;
         }
       } else if (_playerLift > 0 || _playerVelocity > 0) {
         final wasAirborne = _playerLift > 0;
@@ -384,16 +392,34 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     setState(() => _phase = _GamePhase.running);
   }
 
-  void _jump() {
-    if (_phase == _GamePhase.ready) {
-      _start();
-      return;
-    }
+  void _onSwipeStart(DragStartDetails details) {
+    _swipeDistance = 0;
+  }
+
+  void _onSwipeUpdate(DragUpdateDetails details) {
+    _swipeDistance -= details.delta.dy;
+  }
+
+  void _onSwipeEnd(DragEndDetails details) {
+    final swipeDistance = _swipeDistance;
+    _swipeDistance = 0;
+    if (swipeDistance < _minimumSwipeDistance) return;
+    _jump(swipeDistance);
+  }
+
+  void _jump(double swipeDistance) {
+    if (_phase == _GamePhase.ready) _start();
     if (_phase != _GamePhase.running ||
         _playerLift > 0 ||
         _jumpAnticipation > 0) {
       return;
     }
+    final jumpStrength = ((swipeDistance - _minimumSwipeDistance) /
+            (_maximumSwipeDistance - _minimumSwipeDistance))
+        .clamp(0.0, 1.0);
+    _pendingJumpVelocity =
+        _minimumJumpVelocity +
+        (_maximumJumpVelocity - _minimumJumpVelocity) * jumpStrength;
     final speed = 255.0 + (_level - 1) * 24;
     final playerX = _screenWidth * 0.24;
     final upcoming = _obstacles
@@ -435,6 +461,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _spawnAccumulator = 0;
       _playerLift = 0;
       _playerVelocity = 0;
+      _pendingJumpVelocity = 0;
+      _swipeDistance = 0;
       _jumpAnticipation = 0;
       _landingSquashTime = 0;
       _perfectFeedbackTime = 0;
@@ -480,13 +508,15 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
             final groundProximity = (1 - _playerLift / 150).clamp(0.12, 1.0);
             final shadowWidth = 18 + 24 * groundProximity;
 
-            return Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _jump,
+            return GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragStart: _onSwipeStart,
+              onVerticalDragUpdate: _onSwipeUpdate,
+              onVerticalDragEnd: _onSwipeEnd,
+              child: Stack(
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Positioned.fill(
                     child: CustomPaint(
                       key: const ValueKey('game-world-backdrop'),
                       painter: WorldBackdropPainter(
@@ -497,416 +527,421 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       child: const SizedBox.expand(),
                     ),
                   ),
-                ),
-                Positioned(
-                  top: 18,
-                  left: 20,
-                  right: 20,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      _IconButton(
-                        icon: Icons.arrow_back_rounded,
-                        label: 'Back to menu',
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                      Column(
-                        children: [
-                          Text(
-                            widget.mode == RunMode.sprint
-                                ? 'SPRINT · ${_secondsRemaining}s'
-                                : 'LEVEL $_level',
-                            style: const TextStyle(
-                              color: Color(0xFF9BA7C0),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 2,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$_score',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 30,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_phase == _GamePhase.running ||
-                          _phase == _GamePhase.paused)
-                        _IconButton(
-                          icon:
-                              _phase == _GamePhase.paused
-                                  ? Icons.play_arrow_rounded
-                                  : Icons.pause_rounded,
-                          label:
-                              _phase == _GamePhase.paused ? 'Resume' : 'Pause',
-                          onPressed: () {
-                            if (_phase == _GamePhase.running) {
-                              setState(() => _phase = _GamePhase.paused);
-                            } else {
-                              setState(() => _phase = _GamePhase.running);
-                            }
-                          },
-                        )
-                      else
-                        const SizedBox(width: 44),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  top: 106,
-                  left: 20,
-                  child: _StatusPill(
-                    icon: Icons.bolt_rounded,
-                    label: '${10 - _score % 10} TO LEVEL UP',
-                    color: skinColor,
-                  ),
-                ),
-                Positioned(
-                  top: 112,
-                  right: 20,
-                  child: const _StatusPill(
-                    icon: Icons.touch_app_rounded,
-                    label: 'TAP TO JUMP',
-                    color: Color(0xFF9BA7C0),
-                  ),
-                ),
-                Positioned(
-                  top: 150,
-                  right: 20,
-                  child: _StatusPill(
-                    icon:
-                        _contractComplete
-                            ? Icons.check_circle_rounded
-                            : Icons.flag_rounded,
-                    label:
-                        '${widget.contract.title.toUpperCase()} '
-                        '$_contractProgress/${widget.contract.target}',
-                    color:
-                        _contractComplete
-                            ? const Color(0xFF68E0B2)
-                            : const Color(0xFFB88CFF),
-                  ),
-                ),
-                if (_shieldCharges > 0)
-                  const Positioned(
-                    top: 190,
+                  Positioned(
+                    top: 18,
                     left: 20,
-                    child: _StatusPill(
-                      icon: Icons.shield_rounded,
-                      label: 'SHIELD READY',
-                      color: Color(0xFF61DDF5),
+                    right: 20,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        _IconButton(
+                          icon: Icons.arrow_back_rounded,
+                          label: 'Back to menu',
+                          onPressed: () => Navigator.of(context).pop(),
+                        ),
+                        Column(
+                          children: [
+                            Text(
+                              widget.mode == RunMode.sprint
+                                  ? 'SPRINT · ${_secondsRemaining}s'
+                                  : 'LEVEL $_level',
+                              style: const TextStyle(
+                                color: Color(0xFF9BA7C0),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 2,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '$_score',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_phase == _GamePhase.running ||
+                            _phase == _GamePhase.paused)
+                          _IconButton(
+                            icon:
+                                _phase == _GamePhase.paused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                            label:
+                                _phase == _GamePhase.paused
+                                    ? 'Resume'
+                                    : 'Pause',
+                            onPressed: () {
+                              if (_phase == _GamePhase.running) {
+                                setState(() => _phase = _GamePhase.paused);
+                              } else {
+                                setState(() => _phase = _GamePhase.running);
+                              }
+                            },
+                          )
+                        else
+                          const SizedBox(width: 44),
+                      ],
                     ),
                   ),
-                if (_combo > 1)
                   Positioned(
-                    top: 190,
+                    top: 106,
+                    left: 20,
+                    child: _StatusPill(
+                      icon: Icons.bolt_rounded,
+                      label: '${10 - _score % 10} TO LEVEL UP',
+                      color: skinColor,
+                    ),
+                  ),
+                  Positioned(
+                    top: 112,
+                    right: 20,
+                    child: const _StatusPill(
+                      icon: Icons.north_rounded,
+                      label: 'SWIPE UP TO JUMP',
+                      color: Color(0xFF9BA7C0),
+                    ),
+                  ),
+                  Positioned(
+                    top: 150,
                     right: 20,
                     child: _StatusPill(
-                      icon: Icons.local_fire_department_rounded,
-                      label: '$_combo COMBO',
-                      color: const Color(0xFFFF8A4C),
+                      icon:
+                          _contractComplete
+                              ? Icons.check_circle_rounded
+                              : Icons.flag_rounded,
+                      label:
+                          '${widget.contract.title.toUpperCase()} '
+                          '$_contractProgress/${widget.contract.target}',
+                      color:
+                          _contractComplete
+                              ? const Color(0xFF68E0B2)
+                              : const Color(0xFFB88CFF),
                     ),
                   ),
-                if (_perfectFeedbackTime > 0)
-                  const Positioned(
-                    top: 232,
-                    left: 20,
-                    child: _StatusPill(
-                      icon: Icons.auto_awesome_rounded,
-                      label: 'PERFECT!',
-                      color: Color(0xFFFFC857),
-                    ),
-                  ),
-                Positioned(
-                  top: floorY,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    height: 2,
-                    color: _world.color.withValues(alpha: 0.65),
-                  ),
-                ),
-                for (final obstacle in _obstacles)
-                  Positioned(
-                    left: obstacle.x,
-                    top: floorY - obstacle.height,
-                    child: Container(
-                      width: obstacle.width,
-                      height: obstacle.height,
-                      decoration: BoxDecoration(
-                        color: _obstacleStyle.color,
-                        borderRadius: BorderRadius.circular(
-                          _obstacleStyle.id == 'obstacle_gilded' ? 3 : 9,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _obstacleStyle.color.withValues(alpha: 0.27),
-                            blurRadius: 18,
-                            spreadRadius: 1,
-                          ),
-                        ],
+                  if (_shieldCharges > 0)
+                    const Positioned(
+                      top: 190,
+                      left: 20,
+                      child: _StatusPill(
+                        icon: Icons.shield_rounded,
+                        label: 'SHIELD READY',
+                        color: Color(0xFF61DDF5),
                       ),
                     ),
-                  ),
-                for (final pickup in _pickups)
-                  if (!pickup.collected)
+                  if (_combo > 1)
                     Positioned(
-                      left:
-                          pickup.x -
-                          (pickup.type == PickupType.shield ? 15 : 10),
-                      top:
-                          pickup.y -
-                          (pickup.type == PickupType.shield ? 15 : 10),
+                      top: 190,
+                      right: 20,
+                      child: _StatusPill(
+                        icon: Icons.local_fire_department_rounded,
+                        label: '$_combo COMBO',
+                        color: const Color(0xFFFF8A4C),
+                      ),
+                    ),
+                  if (_perfectFeedbackTime > 0)
+                    const Positioned(
+                      top: 232,
+                      left: 20,
+                      child: _StatusPill(
+                        icon: Icons.auto_awesome_rounded,
+                        label: 'PERFECT!',
+                        color: Color(0xFFFFC857),
+                      ),
+                    ),
+                  Positioned(
+                    top: floorY,
+                    left: 0,
+                    right: 0,
+                    child: Container(
+                      height: 2,
+                      color: _world.color.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  for (final obstacle in _obstacles)
+                    Positioned(
+                      left: obstacle.x,
+                      top: floorY - obstacle.height,
                       child: Container(
-                        width: pickup.type == PickupType.shield ? 30 : 20,
-                        height: pickup.type == PickupType.shield ? 30 : 20,
+                        width: obstacle.width,
+                        height: obstacle.height,
                         decoration: BoxDecoration(
-                          color:
-                              pickup.type == PickupType.shield
-                                  ? const Color(
-                                    0xFF61DDF5,
-                                  ).withValues(alpha: 0.18)
-                                  : const Color(
-                                    0xFFFFC857,
-                                  ).withValues(alpha: 0.2),
-                          shape: BoxShape.circle,
-                          border: Border.all(
+                          color: _obstacleStyle.color,
+                          borderRadius: BorderRadius.circular(
+                            _obstacleStyle.id == 'obstacle_gilded' ? 3 : 9,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: _obstacleStyle.color.withValues(
+                                alpha: 0.27,
+                              ),
+                              blurRadius: 18,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  for (final pickup in _pickups)
+                    if (!pickup.collected)
+                      Positioned(
+                        left:
+                            pickup.x -
+                            (pickup.type == PickupType.shield ? 15 : 10),
+                        top:
+                            pickup.y -
+                            (pickup.type == PickupType.shield ? 15 : 10),
+                        child: Container(
+                          width: pickup.type == PickupType.shield ? 30 : 20,
+                          height: pickup.type == PickupType.shield ? 30 : 20,
+                          decoration: BoxDecoration(
+                            color:
+                                pickup.type == PickupType.shield
+                                    ? const Color(
+                                      0xFF61DDF5,
+                                    ).withValues(alpha: 0.18)
+                                    : const Color(
+                                      0xFFFFC857,
+                                    ).withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color:
+                                  pickup.type == PickupType.shield
+                                      ? const Color(0xFF61DDF5)
+                                      : const Color(0xFFFFC857),
+                              width: 1.5,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color:
+                                    pickup.type == PickupType.shield
+                                        ? const Color(
+                                          0xFF61DDF5,
+                                        ).withValues(alpha: 0.45)
+                                        : const Color(
+                                          0xFFFFC857,
+                                        ).withValues(alpha: 0.45),
+                                blurRadius: 12,
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            pickup.type == PickupType.shield
+                                ? Icons.shield_rounded
+                                : Icons.monetization_on_rounded,
+                            size: pickup.type == PickupType.shield ? 19 : 14,
                             color:
                                 pickup.type == PickupType.shield
                                     ? const Color(0xFF61DDF5)
                                     : const Color(0xFFFFC857),
-                            width: 1.5,
                           ),
+                        ),
+                      ),
+                  if (_trail.id != 'trail_none')
+                    for (var index = 0; index < 3; index++)
+                      Positioned(
+                        left: playerX - (index + 1) * 13,
+                        top: playerTop + 8 + index * 6,
+                        child: Container(
+                          width: 10 - index * 2,
+                          height: 10 - index * 2,
+                          decoration: BoxDecoration(
+                            color: _trail.color.withValues(
+                              alpha: 0.72 - index * 0.18,
+                            ),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: _trail.color.withValues(alpha: 0.35),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  Positioned(
+                    left: playerX + (_playerSize - shadowWidth) / 2,
+                    top: floorY - 3,
+                    child: Container(
+                      key: const ValueKey('game-player-shadow'),
+                      width: shadowWidth,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(
+                          alpha: 0.32 * groundProximity,
+                        ),
+                        borderRadius: BorderRadius.circular(100),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _world.color.withValues(
+                              alpha: 0.14 * groundProximity,
+                            ),
+                            blurRadius: 8,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: playerX,
+                    top: playerTop,
+                    child: Transform.scale(
+                      key: const ValueKey('game-player-shape'),
+                      scaleX: shapeScale.$1,
+                      scaleY: shapeScale.$2,
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        key: const ValueKey('game-player'),
+                        width: _playerSize,
+                        height: _playerSize,
+                        decoration: BoxDecoration(
+                          color: skinColor,
+                          shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
                               color:
-                                  pickup.type == PickupType.shield
+                                  _invulnerabilityTime > 0
                                       ? const Color(
                                         0xFF61DDF5,
-                                      ).withValues(alpha: 0.45)
-                                      : const Color(
-                                        0xFFFFC857,
-                                      ).withValues(alpha: 0.45),
-                              blurRadius: 12,
+                                      ).withValues(alpha: 0.7)
+                                      : skinColor.withValues(alpha: 0.35),
+                              blurRadius: 24,
+                              spreadRadius: 4,
                             ),
                           ],
                         ),
                         child: Icon(
-                          pickup.type == PickupType.shield
-                              ? Icons.shield_rounded
-                              : Icons.monetization_on_rounded,
-                          size: pickup.type == PickupType.shield ? 19 : 14,
-                          color:
-                              pickup.type == PickupType.shield
-                                  ? const Color(0xFF61DDF5)
-                                  : const Color(0xFFFFC857),
+                          _effect.icon,
+                          color: const Color(0xFF111421),
+                          size: 28,
                         ),
                       ),
                     ),
-                if (_trail.id != 'trail_none')
-                  for (var index = 0; index < 3; index++)
-                    Positioned(
-                      left: playerX - (index + 1) * 13,
-                      top: playerTop + 8 + index * 6,
-                      child: Container(
-                        width: 10 - index * 2,
-                        height: 10 - index * 2,
-                        decoration: BoxDecoration(
-                          color: _trail.color.withValues(
-                            alpha: 0.72 - index * 0.18,
-                          ),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: _trail.color.withValues(alpha: 0.35),
-                              blurRadius: 8,
+                  ),
+                  Positioned(
+                    top: 150,
+                    left: 20,
+                    child: _StatusPill(
+                      icon:
+                          _dailyChallengeComplete
+                              ? Icons.check_circle_rounded
+                              : Icons.today_rounded,
+                      label:
+                          _dailyChallengeComplete
+                              ? _dailyChallengeBonusAvailable
+                                  ? 'DAILY COMPLETE'
+                                  : 'DAILY DONE'
+                              : 'DAILY $_challengeProgress/${widget.challenge.target}',
+                      color: const Color(0xFFFFC857),
+                    ),
+                  ),
+                  if (_phase == _GamePhase.ready)
+                    _OverlayCard(
+                      eyebrow: 'YOUR NEXT RUN STARTS HERE',
+                      title: 'ONE MORE.',
+                      description:
+                          '${widget.challenge.title}: '
+                          '${widget.challenge.description}\n'
+                          '${widget.mode == RunMode.sprint ? '60-second sprint. ' : 'Endless run. '}'
+                          'Contract: ${widget.contract.title} · '
+                          '${widget.contract.description}',
+                      accent: skinColor,
+                      primaryLabel: 'START RUN',
+                      onPrimary: _start,
+                      footer: 'SWIPE UP · LONGER SWIPES JUMP HIGHER',
+                    ),
+                  if (_phase == _GamePhase.paused)
+                    _OverlayCard(
+                      eyebrow: 'TAKE YOUR TIME',
+                      title: 'PAUSED',
+                      description:
+                          'Your run is waiting right where you left it.',
+                      accent: skinColor,
+                      primaryLabel: 'RESUME RUN',
+                      onPrimary:
+                          () => setState(() => _phase = _GamePhase.running),
+                      footer: 'PRESS PLAY WHEN YOU’RE READY',
+                    ),
+                  if (_phase == _GamePhase.crashed)
+                    _OverlayCard(
+                      eyebrow: 'ONE MORE CHANCE',
+                      title: 'REVIVE?',
+                      description:
+                          'Watch a short ad to get back in the run. '
+                          'You can revive once per run.',
+                      accent: const Color(0xFF61DDF5),
+                      primaryLabel:
+                          _showingRewardedAd
+                              ? 'LOADING REVIVE…'
+                              : _rewardedAdReady
+                              ? 'WATCH AD · REVIVE'
+                              : 'REVIVE AD LOADING…',
+                      primaryEnabled:
+                          _rewardedAdReady &&
+                          !_showingRewardedAd &&
+                          _reviveAvailable,
+                      onPrimary: _watchAdToRevive,
+                      secondaryLabel: 'END RUN',
+                      onSecondary: _finishRun,
+                      footer: 'OPTIONAL · ONE REVIVE PER RUN',
+                    ),
+                  if (_phase == _GamePhase.finished)
+                    _OverlayCard(
+                      eyebrow:
+                          _sprintFinished
+                              ? 'TIME ATTACK COMPLETE'
+                              : 'THAT WAS A GOOD RUN',
+                      title: _sprintFinished ? 'TIME UP' : 'RUN OVER',
+                      description:
+                          '$_score score · $_perfectJumps perfect jumps · '
+                          '$_powerupsCollected power-ups',
+                      accent: skinColor,
+                      reward:
+                          '+$_coinsEarned COINS'
+                          '${_dailyChallengeComplete && _dailyChallengeBonusAvailable ? ' +${widget.challenge.reward} DAILY' : ''}'
+                          '${_contractComplete ? ' +${widget.contract.reward} CONTRACT' : ''}',
+                      primaryLabel: 'RUN IT BACK',
+                      onPrimary: _restart,
+                      secondaryLabel: 'COLLECT REWARDS',
+                      rewardedLabel:
+                          _doubleRunCoins
+                              ? 'AD REWARD EARNED · RUN COINS DOUBLED'
+                              : _showingRewardedAd
+                              ? 'LOADING REWARD…'
+                              : _rewardedAdReady
+                              ? 'WATCH AD · DOUBLE +$_baseRunCoins RUN COINS'
+                              : null,
+                      rewardedComplete: _doubleRunCoins,
+                      onRewarded:
+                          _rewardedAdReady && !_showingRewardedAd
+                              ? _watchAdToDoubleCoins
+                              : null,
+                      onSecondary:
+                          () => Navigator.of(context).pop(
+                            RunResult(
+                              score: _score,
+                              jumps: _jumps,
+                              perfectJumps: _perfectJumps,
+                              powerupsCollected: _powerupsCollected,
+                              pickupCoins: _pickupCoins,
+                              contract: widget.contract,
+                              doubleRunCoins: _doubleRunCoins,
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                Positioned(
-                  left: playerX + (_playerSize - shadowWidth) / 2,
-                  top: floorY - 3,
-                  child: Container(
-                    key: const ValueKey('game-player-shadow'),
-                    width: shadowWidth,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(
-                        alpha: 0.32 * groundProximity,
-                      ),
-                      borderRadius: BorderRadius.circular(100),
-                      boxShadow: [
-                        BoxShadow(
-                          color: _world.color.withValues(
-                            alpha: 0.14 * groundProximity,
                           ),
-                          blurRadius: 8,
-                        ),
-                      ],
+                      footer:
+                          _dailyChallengeComplete &&
+                                  _dailyChallengeBonusAvailable
+                              ? 'DAILY GOAL COMPLETE · YOUR BONUS IS READY'
+                              : _dailyChallengeComplete
+                              ? 'DAILY GOAL ALREADY COLLECTED · NICE RUN'
+                              : '$_challengeProgress/${widget.challenge.target} '
+                                  'DAILY GOAL · TRY AGAIN ANYTIME',
                     ),
-                  ),
-                ),
-                Positioned(
-                  left: playerX,
-                  top: playerTop,
-                  child: Transform.scale(
-                    key: const ValueKey('game-player-shape'),
-                    scaleX: shapeScale.$1,
-                    scaleY: shapeScale.$2,
-                    alignment: Alignment.bottomCenter,
-                    child: Container(
-                      key: const ValueKey('game-player'),
-                      width: _playerSize,
-                      height: _playerSize,
-                      decoration: BoxDecoration(
-                        color: skinColor,
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                _invulnerabilityTime > 0
-                                    ? const Color(
-                                      0xFF61DDF5,
-                                    ).withValues(alpha: 0.7)
-                                    : skinColor.withValues(alpha: 0.35),
-                            blurRadius: 24,
-                            spreadRadius: 4,
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        _effect.icon,
-                        color: const Color(0xFF111421),
-                        size: 28,
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 150,
-                  left: 20,
-                  child: _StatusPill(
-                    icon:
-                        _dailyChallengeComplete
-                            ? Icons.check_circle_rounded
-                            : Icons.today_rounded,
-                    label:
-                        _dailyChallengeComplete
-                            ? _dailyChallengeBonusAvailable
-                                ? 'DAILY COMPLETE'
-                                : 'DAILY DONE'
-                            : 'DAILY $_challengeProgress/${widget.challenge.target}',
-                    color: const Color(0xFFFFC857),
-                  ),
-                ),
-                if (_phase == _GamePhase.ready)
-                  _OverlayCard(
-                    eyebrow: 'YOUR NEXT RUN STARTS HERE',
-                    title: 'ONE MORE.',
-                    description:
-                        '${widget.challenge.title}: '
-                        '${widget.challenge.description}\n'
-                        '${widget.mode == RunMode.sprint ? '60-second sprint. ' : 'Endless run. '}'
-                        'Contract: ${widget.contract.title} · '
-                        '${widget.contract.description}',
-                    accent: skinColor,
-                    primaryLabel: 'START RUN',
-                    onPrimary: _start,
-                    onBackdropTap: _start,
-                    footer: 'TAP ANYWHERE TO JUMP',
-                  ),
-                if (_phase == _GamePhase.paused)
-                  _OverlayCard(
-                    eyebrow: 'TAKE YOUR TIME',
-                    title: 'PAUSED',
-                    description: 'Your run is waiting right where you left it.',
-                    accent: skinColor,
-                    primaryLabel: 'RESUME RUN',
-                    onPrimary:
-                        () => setState(() => _phase = _GamePhase.running),
-                    footer: 'PRESS PLAY WHEN YOU’RE READY',
-                  ),
-                if (_phase == _GamePhase.crashed)
-                  _OverlayCard(
-                    eyebrow: 'ONE MORE CHANCE',
-                    title: 'REVIVE?',
-                    description:
-                        'Watch a short ad to get back in the run. '
-                        'You can revive once per run.',
-                    accent: const Color(0xFF61DDF5),
-                    primaryLabel:
-                        _showingRewardedAd
-                            ? 'LOADING REVIVE…'
-                            : _rewardedAdReady
-                            ? 'WATCH AD · REVIVE'
-                            : 'REVIVE AD LOADING…',
-                    primaryEnabled:
-                        _rewardedAdReady &&
-                        !_showingRewardedAd &&
-                        _reviveAvailable,
-                    onPrimary: _watchAdToRevive,
-                    secondaryLabel: 'END RUN',
-                    onSecondary: _finishRun,
-                    footer: 'OPTIONAL · ONE REVIVE PER RUN',
-                  ),
-                if (_phase == _GamePhase.finished)
-                  _OverlayCard(
-                    eyebrow:
-                        _sprintFinished
-                            ? 'TIME ATTACK COMPLETE'
-                            : 'THAT WAS A GOOD RUN',
-                    title: _sprintFinished ? 'TIME UP' : 'RUN OVER',
-                    description:
-                        '$_score score · $_perfectJumps perfect jumps · '
-                        '$_powerupsCollected power-ups',
-                    accent: skinColor,
-                    reward:
-                        '+$_coinsEarned COINS'
-                        '${_dailyChallengeComplete && _dailyChallengeBonusAvailable ? ' +${widget.challenge.reward} DAILY' : ''}'
-                        '${_contractComplete ? ' +${widget.contract.reward} CONTRACT' : ''}',
-                    primaryLabel: 'RUN IT BACK',
-                    onPrimary: _restart,
-                    secondaryLabel: 'COLLECT REWARDS',
-                    rewardedLabel:
-                        _doubleRunCoins
-                            ? 'AD REWARD EARNED · RUN COINS DOUBLED'
-                            : _showingRewardedAd
-                            ? 'LOADING REWARD…'
-                            : _rewardedAdReady
-                            ? 'WATCH AD · DOUBLE +$_baseRunCoins RUN COINS'
-                            : null,
-                    rewardedComplete: _doubleRunCoins,
-                    onRewarded:
-                        _rewardedAdReady && !_showingRewardedAd
-                            ? _watchAdToDoubleCoins
-                            : null,
-                    onSecondary:
-                        () => Navigator.of(context).pop(
-                          RunResult(
-                            score: _score,
-                            jumps: _jumps,
-                            perfectJumps: _perfectJumps,
-                            powerupsCollected: _powerupsCollected,
-                            pickupCoins: _pickupCoins,
-                            contract: widget.contract,
-                            doubleRunCoins: _doubleRunCoins,
-                          ),
-                        ),
-                    footer:
-                        _dailyChallengeComplete && _dailyChallengeBonusAvailable
-                            ? 'DAILY GOAL COMPLETE · YOUR BONUS IS READY'
-                            : _dailyChallengeComplete
-                            ? 'DAILY GOAL ALREADY COLLECTED · NICE RUN'
-                            : '$_challengeProgress/${widget.challenge.target} '
-                                'DAILY GOAL · TRY AGAIN ANYTIME',
-                  ),
-              ],
+                ],
+              ),
             );
           },
         ),
@@ -963,7 +998,6 @@ class _OverlayCard extends StatelessWidget {
     required this.primaryLabel,
     required this.onPrimary,
     required this.footer,
-    this.onBackdropTap,
     this.reward,
     this.secondaryLabel,
     this.onSecondary,
@@ -980,7 +1014,6 @@ class _OverlayCard extends StatelessWidget {
   final String primaryLabel;
   final VoidCallback onPrimary;
   final String footer;
-  final VoidCallback? onBackdropTap;
   final String? reward;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
@@ -997,142 +1030,138 @@ class _OverlayCard extends StatelessWidget {
           child: IgnorePointer(child: ColoredBox(color: Color(0x99070A12))),
         ),
         Center(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onBackdropTap,
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 390),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(26, 30, 26, 24),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF151D30),
-                    borderRadius: BorderRadius.circular(28),
-                    border: Border.all(color: const Color(0xFF29344C)),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        eyebrow,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 2,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 390),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(26, 30, 26, 24),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF151D30),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: const Color(0xFF29344C)),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      eyebrow,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -1,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      description,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFFADB7CA),
+                        fontSize: 14,
+                        height: 1.5,
+                      ),
+                    ),
+                    if (reward != null) ...[
+                      const SizedBox(height: 20),
+                      _StatusPill(
+                        icon: Icons.monetization_on_rounded,
+                        label: reward!,
+                        color: const Color(0xFFFFC857),
+                      ),
+                    ],
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: primaryEnabled ? onPrimary : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: const Color(0xFF111421),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(15),
+                          ),
+                        ),
+                        child: Text(
+                          primaryLabel,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -1,
-                        ),
-                      ),
+                    ),
+                    if (rewardedLabel != null) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        description,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFFADB7CA),
-                          fontSize: 14,
-                          height: 1.5,
-                        ),
-                      ),
-                      if (reward != null) ...[
-                        const SizedBox(height: 20),
-                        _StatusPill(
-                          icon: Icons.monetization_on_rounded,
-                          label: reward!,
-                          color: const Color(0xFFFFC857),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
                       SizedBox(
                         width: double.infinity,
-                        child: FilledButton(
-                          onPressed: primaryEnabled ? onPrimary : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: accent,
-                            foregroundColor: const Color(0xFF111421),
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                          ),
-                          child: Text(
-                            primaryLabel,
+                        child: OutlinedButton.icon(
+                          onPressed: onRewarded,
+                          icon:
+                              rewardedComplete
+                                  ? const Icon(Icons.check_circle_rounded)
+                                  : const Icon(
+                                    Icons.play_circle_outline_rounded,
+                                  ),
+                          label: Text(
+                            rewardedLabel!,
+                            textAlign: TextAlign.center,
                             style: const TextStyle(
+                              fontSize: 10,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 1,
                             ),
                           ),
-                        ),
-                      ),
-                      if (rewardedLabel != null) ...[
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            onPressed: onRewarded,
-                            icon:
-                                rewardedComplete
-                                    ? const Icon(Icons.check_circle_rounded)
-                                    : const Icon(
-                                      Icons.play_circle_outline_rounded,
-                                    ),
-                            label: Text(
-                              rewardedLabel!,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFF68E0B2),
-                              side: const BorderSide(color: Color(0xFF3B806D)),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 10,
-                              ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF68E0B2),
+                            side: const BorderSide(color: Color(0xFF3B806D)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
                             ),
                           ),
-                        ),
-                      ],
-                      if (secondaryLabel != null) ...[
-                        const SizedBox(height: 10),
-                        TextButton(
-                          onPressed: onSecondary,
-                          child: Text(
-                            secondaryLabel!,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      Text(
-                        footer,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Color(0xFF77839B),
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.1,
                         ),
                       ),
                     ],
-                  ),
+                    if (secondaryLabel != null) ...[
+                      const SizedBox(height: 10),
+                      TextButton(
+                        onPressed: onSecondary,
+                        child: Text(
+                          secondaryLabel!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text(
+                      footer,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFF77839B),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

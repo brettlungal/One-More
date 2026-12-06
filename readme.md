@@ -1,12 +1,13 @@
 # One More
 
-One More is a quick, one-button endless runner built with Flutter. Jump over
-the blocks, build a streak, and see if your next run can beat your personal
+One More is a quick, swipe-controlled endless runner built with Flutter. Jump
+over the blocks, build a streak, and see if your next run can beat your personal
 best.
 
 ## Play
 
-- Tap **Play**, then tap the playfield to jump.
+- Tap **Play**, then swipe upward on the playfield to jump. Longer upward
+  swipes produce higher jumps, within a bounded range.
 - Jumps have a short crouch, smooth rise and fall, and a squash on landing;
   the player stretches on takeoff and while moving through the air.
 - Pick **Endless** to chase your record or **60-second Sprint** for a timed
@@ -102,6 +103,18 @@ Before publishing:
 
 Keep the sample test IDs in development and test builds. Never click live ads
 yourself; use Google's test ads while validating the integration.
+
+## Store artwork
+
+- `assets/app_icon.svg` and `assets/app_icon.png` are the editable and 1024px
+  app-icon masters. Upload `assets/app_icon_512.png` as the Google Play listing
+  icon.
+- `assets/feature_graphic.svg` is the editable source for the required
+  1024x500 Google Play feature graphic at `assets/feature_graphic.png`.
+- Android launcher icons and the iOS AppIcon set are generated from the same
+  master artwork.
+- To regenerate the PNG assets on Windows, run
+  `.\assets\generate_store_art.ps1` with Inkscape installed.
 
 ## Run locally
 
