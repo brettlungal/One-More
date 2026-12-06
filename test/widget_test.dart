@@ -280,6 +280,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
 
+    expect(find.text('REVIVE?'), findsOneWidget);
+    expect(find.text('OPTIONAL · ONE REVIVE PER RUN'), findsOneWidget);
+    await tester.tap(find.text('END RUN'));
+    await tester.pump();
+
     expect(find.text('RUN OVER'), findsOneWidget);
     expect(find.text('+5 COINS'), findsOneWidget);
     await tester.tap(find.text('COLLECT REWARDS'));

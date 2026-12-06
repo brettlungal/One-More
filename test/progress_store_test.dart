@@ -142,6 +142,27 @@ void main() {
     },
   );
 
+  test('rewarded ads double only run and pickup coins', () async {
+    final challenge = DailyChallenge.forDate(DateTime(2026, 6, 1));
+    const progress = PlayerProgress();
+    final standard = await ProgressStore.completeRun(
+      progress,
+      6,
+      pickupCoins: 10,
+      challenge: challenge,
+    );
+    final doubled = await ProgressStore.completeRun(
+      progress,
+      6,
+      pickupCoins: 10,
+      doubleRunCoins: true,
+      challenge: challenge,
+    );
+
+    expect(doubled.coinsEarned - standard.coinsEarned, 17);
+    expect(doubled.progress.coins - standard.progress.coins, 17);
+  });
+
   test(
     'consecutive daily completions grant streak milestone rewards',
     () async {

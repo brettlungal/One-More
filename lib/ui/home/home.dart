@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/ads_service.dart';
 import '../game/game.dart';
 import 'progress_store.dart';
 import 'widgets/pulse.dart';
@@ -52,6 +53,7 @@ class _HomeState extends State<Home> {
         perfectJumps: result.perfectJumps,
         powerupsCollected: result.powerupsCollected,
         pickupCoins: result.pickupCoins,
+        doubleRunCoins: result.doubleRunCoins,
         contract: result.contract,
         challenge: challenge,
       );
@@ -67,6 +69,12 @@ class _HomeState extends State<Home> {
             challenge,
             milestone: milestone,
           );
+          if (!mounted) return;
+        }
+        if (AdsService.shouldShowInterstitialAfterRun(
+          outcome.progress.totalRuns,
+        )) {
+          await AdsService.instance.showInterstitialAd();
           if (!mounted) return;
         }
         final streakCosmetic =
@@ -1370,20 +1378,65 @@ class _HomeHeader extends StatelessWidget {
           ),
         ],
       ),
-      TextButton.icon(
-        onPressed: onShop,
-        style: TextButton.styleFrom(
-          foregroundColor: const Color(0xFFFFC857),
-          backgroundColor: const Color(0xFF192238),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-        ),
-        icon: const Icon(Icons.monetization_on_rounded, size: 18),
-        label: Text(
-          '$coins',
-          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
-        ),
+      Row(
+        children: [
+          const _AdPrivacyOptionsButton(),
+          TextButton.icon(
+            onPressed: onShop,
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFFFC857),
+              backgroundColor: const Color(0xFF192238),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            ),
+            icon: const Icon(Icons.monetization_on_rounded, size: 18),
+            label: Text(
+              '$coins',
+              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+            ),
+          ),
+        ],
       ),
     ],
+  );
+}
+
+class _AdPrivacyOptionsButton extends StatefulWidget {
+  const _AdPrivacyOptionsButton();
+
+  @override
+  State<_AdPrivacyOptionsButton> createState() =>
+      _AdPrivacyOptionsButtonState();
+}
+
+class _AdPrivacyOptionsButtonState extends State<_AdPrivacyOptionsButton> {
+  Future<void> _openPrivacyOptions() async {
+    try {
+      await AdsService.instance.showPrivacyOptions();
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open ad privacy options: $error')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: AdsService.instance.privacyOptionsRequiredNotifier,
+    builder:
+        (context, isRequired, child) =>
+            isRequired
+                ? IconButton(
+                  key: const ValueKey('ad-privacy-options'),
+                  tooltip: 'Ad privacy options',
+                  onPressed: _openPrivacyOptions,
+                  icon: const Icon(
+                    Icons.privacy_tip_outlined,
+                    color: Color(0xFFADB7CA),
+                    size: 20,
+                  ),
+                )
+                : const SizedBox.shrink(),
   );
 }
 

@@ -4,12 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../services/ads_service.dart';
 import '../home/progress_store.dart';
 import 'models/obstacle.dart';
 import 'models/pickup.dart';
 import 'widgets/world_backdrop.dart';
 
-enum _GamePhase { ready, running, paused, finished }
+enum _GamePhase { ready, running, paused, crashed, finished }
 
 class RunResult {
   const RunResult({
@@ -19,6 +20,7 @@ class RunResult {
     required this.powerupsCollected,
     required this.pickupCoins,
     required this.contract,
+    required this.doubleRunCoins,
   });
 
   final int score;
@@ -27,6 +29,7 @@ class RunResult {
   final int powerupsCollected;
   final int pickupCoins;
   final RunContract contract;
+  final bool doubleRunCoins;
 }
 
 class Game extends StatefulWidget {
@@ -73,6 +76,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   int _pickupCoins = 0;
   int _shieldCharges = 0;
   int _spawnCount = 0;
+  bool _rewardedAdReady = false;
+  bool _showingRewardedAd = false;
+  bool _doubleRunCoins = false;
+  bool _reviveAvailable = true;
 
   static const double _playerSize = 46;
   static const double _gravity = 1620;
@@ -80,7 +87,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   static const double _jumpAnticipationDuration = 0.075;
   static const double _landingSquashDuration = 0.18;
 
-  int get _coinsEarned => 5 + _score ~/ 3 + _pickupCoins;
+  int get _baseRunCoins => 5 + _score ~/ 3 + _pickupCoins;
+  int get _coinsEarned => _baseRunCoins * (_doubleRunCoins ? 2 : 1);
   int get _level => 1 + _score ~/ 10;
   int get _secondsRemaining => max(0, 60 - _runElapsed.ceil());
   bool get _sprintFinished =>
@@ -137,7 +145,80 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _rewardedAdReady = AdsService.instance.rewardedAdReady.value;
+    AdsService.instance.rewardedAdReady.addListener(_onRewardedAdReadyChanged);
     _ticker = createTicker(_onTick)..start();
+  }
+
+  void _onRewardedAdReadyChanged() {
+    if (!mounted) return;
+    setState(() {
+      _rewardedAdReady = AdsService.instance.rewardedAdReady.value;
+    });
+  }
+
+  Future<void> _watchAdToDoubleCoins() async {
+    if (_showingRewardedAd || _doubleRunCoins) return;
+    setState(() => _showingRewardedAd = true);
+    final earned = await AdsService.instance.showRewardedAd();
+    if (!mounted) return;
+    setState(() {
+      _showingRewardedAd = false;
+      _doubleRunCoins = earned;
+    });
+    if (!earned) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The ad was not completed. Your run rewards are unchanged.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _watchAdToRevive() async {
+    if (_showingRewardedAd ||
+        !_reviveAvailable ||
+        _phase != _GamePhase.crashed) {
+      return;
+    }
+    setState(() => _showingRewardedAd = true);
+    final earned = await AdsService.instance.showRewardedAd();
+    if (!mounted) return;
+    if (earned && _phase == _GamePhase.crashed) {
+      final playerX = _screenWidth * 0.24;
+      setState(() {
+        _showingRewardedAd = false;
+        _reviveAvailable = false;
+        _obstacles.removeWhere(
+          (obstacle) =>
+              obstacle.x < playerX + _playerSize &&
+              obstacle.x + obstacle.width > playerX,
+        );
+        _playerLift = 0;
+        _playerVelocity = 0;
+        _jumpAnticipation = 0;
+        _invulnerabilityTime = 1.2;
+        _combo = 0;
+        _phase = _GamePhase.running;
+      });
+      HapticFeedback.mediumImpact();
+      return;
+    }
+    setState(() => _showingRewardedAd = false);
+    if (!earned) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('The ad was not completed. Your run has ended.'),
+        ),
+      );
+    }
+  }
+
+  void _finishRun() {
+    setState(() => _phase = _GamePhase.finished);
+    HapticFeedback.heavyImpact();
   }
 
   void _onTick(Duration elapsed) {
@@ -206,7 +287,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
             _combo = 0;
             HapticFeedback.heavyImpact();
           } else {
-            _phase = _GamePhase.finished;
+            _phase =
+                _reviveAvailable ? _GamePhase.crashed : _GamePhase.finished;
             HapticFeedback.heavyImpact();
             break;
           }
@@ -366,12 +448,17 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _pickupCoins = 0;
       _shieldCharges = 0;
       _spawnCount = 0;
+      _doubleRunCoins = false;
+      _reviveAvailable = true;
       _phase = _GamePhase.running;
     });
   }
 
   @override
   void dispose() {
+    AdsService.instance.rewardedAdReady.removeListener(
+      _onRewardedAdReadyChanged,
+    );
     _ticker.dispose();
     super.dispose();
   }
@@ -745,6 +832,29 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                         () => setState(() => _phase = _GamePhase.running),
                     footer: 'PRESS PLAY WHEN YOU’RE READY',
                   ),
+                if (_phase == _GamePhase.crashed)
+                  _OverlayCard(
+                    eyebrow: 'ONE MORE CHANCE',
+                    title: 'REVIVE?',
+                    description:
+                        'Watch a short ad to get back in the run. '
+                        'You can revive once per run.',
+                    accent: const Color(0xFF61DDF5),
+                    primaryLabel:
+                        _showingRewardedAd
+                            ? 'LOADING REVIVE…'
+                            : _rewardedAdReady
+                            ? 'WATCH AD · REVIVE'
+                            : 'REVIVE AD LOADING…',
+                    primaryEnabled:
+                        _rewardedAdReady &&
+                        !_showingRewardedAd &&
+                        _reviveAvailable,
+                    onPrimary: _watchAdToRevive,
+                    secondaryLabel: 'END RUN',
+                    onSecondary: _finishRun,
+                    footer: 'OPTIONAL · ONE REVIVE PER RUN',
+                  ),
                 if (_phase == _GamePhase.finished)
                   _OverlayCard(
                     eyebrow:
@@ -763,6 +873,19 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                     primaryLabel: 'RUN IT BACK',
                     onPrimary: _restart,
                     secondaryLabel: 'COLLECT REWARDS',
+                    rewardedLabel:
+                        _doubleRunCoins
+                            ? 'AD REWARD EARNED · RUN COINS DOUBLED'
+                            : _showingRewardedAd
+                            ? 'LOADING REWARD…'
+                            : _rewardedAdReady
+                            ? 'WATCH AD · DOUBLE +$_baseRunCoins RUN COINS'
+                            : null,
+                    rewardedComplete: _doubleRunCoins,
+                    onRewarded:
+                        _rewardedAdReady && !_showingRewardedAd
+                            ? _watchAdToDoubleCoins
+                            : null,
                     onSecondary:
                         () => Navigator.of(context).pop(
                           RunResult(
@@ -772,6 +895,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                             powerupsCollected: _powerupsCollected,
                             pickupCoins: _pickupCoins,
                             contract: widget.contract,
+                            doubleRunCoins: _doubleRunCoins,
                           ),
                         ),
                     footer:
@@ -843,6 +967,10 @@ class _OverlayCard extends StatelessWidget {
     this.reward,
     this.secondaryLabel,
     this.onSecondary,
+    this.rewardedLabel,
+    this.onRewarded,
+    this.rewardedComplete = false,
+    this.primaryEnabled = true,
   });
 
   final String eyebrow;
@@ -856,6 +984,10 @@ class _OverlayCard extends StatelessWidget {
   final String? reward;
   final String? secondaryLabel;
   final VoidCallback? onSecondary;
+  final String? rewardedLabel;
+  final VoidCallback? onRewarded;
+  final bool rewardedComplete;
+  final bool primaryEnabled;
 
   @override
   Widget build(BuildContext context) => Positioned.fill(
@@ -925,7 +1057,7 @@ class _OverlayCard extends StatelessWidget {
                       SizedBox(
                         width: double.infinity,
                         child: FilledButton(
-                          onPressed: onPrimary,
+                          onPressed: primaryEnabled ? onPrimary : null,
                           style: FilledButton.styleFrom(
                             backgroundColor: accent,
                             foregroundColor: const Color(0xFF111421),
@@ -943,6 +1075,37 @@ class _OverlayCard extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (rewardedLabel != null) ...[
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: onRewarded,
+                            icon:
+                                rewardedComplete
+                                    ? const Icon(Icons.check_circle_rounded)
+                                    : const Icon(
+                                      Icons.play_circle_outline_rounded,
+                                    ),
+                            label: Text(
+                              rewardedLabel!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF68E0B2),
+                              side: const BorderSide(color: Color(0xFF3B806D)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                       if (secondaryLabel != null) ...[
                         const SizedBox(height: 10),
                         TextButton(

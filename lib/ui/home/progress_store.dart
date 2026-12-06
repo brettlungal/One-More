@@ -763,6 +763,7 @@ class ProgressStore {
     int perfectJumps = 0,
     int powerupsCollected = 0,
     int pickupCoins = 0,
+    bool doubleRunCoins = false,
     RunContract? contract,
     required DailyChallenge challenge,
   }) async {
@@ -803,6 +804,8 @@ class ProgressStore {
             ? streak
             : null;
     final baseCoins = 5 + score ~/ 3;
+    final runCoins =
+        (baseCoins + pickupCoins) * (doubleRunCoins ? 2 : 1);
     final contractCompleted = selectedContract.isComplete(
       perfectJumps: perfectJumps,
       powerups: powerupsCollected,
@@ -832,11 +835,10 @@ class ProgressStore {
     final updated = PlayerProgress(
       coins:
           progress.coins +
-          baseCoins +
+          runCoins +
           achievementCoins +
           dailyCoins +
           streakCoins +
-          pickupCoins +
           contractCoins,
       bestScore: score > progress.bestScore ? score : progress.bestScore,
       equippedSkinId: progress.equippedSkinId,
@@ -871,12 +873,7 @@ class ProgressStore {
       earnedAchievements: earnedAchievements,
       dailyChallengeCompleted: completedDaily,
       coinsEarned:
-          baseCoins +
-          achievementCoins +
-          dailyCoins +
-          streakCoins +
-          pickupCoins +
-          contractCoins,
+          runCoins + achievementCoins + dailyCoins + streakCoins + contractCoins,
       streakMilestone: streakMilestone,
       contractCompleted: contractCompleted,
     );

@@ -21,6 +21,11 @@ best.
   your run payout; a shield can absorb one collision.
 - Each world has its own moving scenery and atmosphere, with distant terrain,
   sky details, and a scrolling speed track.
+- After a run, players can optionally watch a rewarded ad to double only the
+  run's earned coins. Daily, streak, achievement, and contract rewards are not
+  multiplied. After every third saved run, an interstitial may appear while
+  returning to the home screen. After a collision, one optional rewarded revive
+  is available per run. Ads are never shown during active gameplay.
 - Pause whenever you need a break.
 - Collect rewards after a run: every run earns 5 coins, plus 1 coin for every
   3 score points. Optional coin pickups and completed run contracts add extra
@@ -36,6 +41,45 @@ best.
   yours** on player colors, trails, jump effects, obstacle styles, and worlds.
 - Your coins, personal best, achievements, cosmetics, and streak are saved on
   your device.
+
+## Ads and store release setup
+
+The app integrates Google Mobile Ads rewarded video and interstitial ads on
+Android and iOS, with Google's User Messaging Platform consent flow.
+Development builds use Google's official test app IDs and ad-unit IDs; these
+do not generate revenue.
+
+Before publishing:
+
+1. Create an AdMob app and rewarded and interstitial ad units for each store
+   platform.
+2. Replace the sample `APPLICATION_ID` in
+   `android/app/src/main/AndroidManifest.xml` and `GADApplicationIdentifier`
+   in `ios/Runner/Info.plist` with your production AdMob app IDs.
+3. Build with your production rewarded-ad unit IDs:
+
+   ```sh
+   flutter build appbundle \
+     --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-.../... \
+     --dart-define=ADMOB_REWARDED_IOS=ca-app-pub-.../... \
+     --dart-define=ADMOB_INTERSTITIAL_ANDROID=ca-app-pub-.../... \
+     --dart-define=ADMOB_INTERSTITIAL_IOS=ca-app-pub-.../...
+   flutter build ipa \
+     --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-.../... \
+     --dart-define=ADMOB_REWARDED_IOS=ca-app-pub-.../... \
+     --dart-define=ADMOB_INTERSTITIAL_ANDROID=ca-app-pub-.../... \
+     --dart-define=ADMOB_INTERSTITIAL_IOS=ca-app-pub-.../...
+   ```
+
+4. Configure the required consent messages in AdMob Privacy & messaging and
+   provide a privacy-options entry point if UMP requires one (the app shows it
+   automatically when required).
+5. Publish a privacy policy and accurately complete Apple App Privacy and
+   Google Play Data safety disclosures for the ad SDK's data practices. Review
+   your target regions, audience settings, and store policies before release.
+
+Keep the sample test IDs in development and test builds. Never click live ads
+yourself; use Google's test ads while validating the integration.
 
 ## Run locally
 
