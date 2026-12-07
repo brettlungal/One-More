@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../core/ui/track_style.dart';
+
 class Pulse extends StatefulWidget {
   const Pulse({
     super.key,
     this.isAnimating = true,
-    this.color = const Color(0xFFFF5C67),
+    this.color = TrackStyle.coral,
     this.size = 240,
   });
 
@@ -53,7 +55,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
       builder: (context, child) {
         final opacityModifier = isAnimating ? 0.8 : 0;
         final progress = (_controller.value + delay) % 1.0;
-        final scale = 1.0 + progress * 3.5;
+        final scale = 1.0 + progress * 1.5;
         final opacity = (1.0 - progress) * opacityModifier;
 
         return Transform.scale(
@@ -62,11 +64,11 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
         );
       },
       child: Container(
-        width: 50,
-        height: 50,
+        width: 42,
+        height: 42,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: widget.color, width: 2),
+          border: Border.all(color: widget.color.withValues(alpha: 0.55)),
         ),
       ),
     );
@@ -74,7 +76,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final diameter = widget.size * 0.21;
+    final diameter = widget.size * 0.32;
     return SizedBox(
       width: widget.size,
       height: widget.size,
@@ -93,9 +95,9 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: widget.color.withValues(alpha: 0.33),
-                    blurRadius: 20,
-                    spreadRadius: 4,
+                    color: widget.color.withValues(alpha: 0.16),
+                    blurRadius: 12,
+                    spreadRadius: 1,
                   ),
                 ],
               ),

@@ -3,6 +3,9 @@ import 'package:one_more/ui/home/progress_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  int challengeDistance(DailyChallenge challenge) =>
+      challenge.goal == ChallengeGoal.distance ? challenge.target : 0;
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
@@ -12,28 +15,85 @@ void main() {
     final firstRun = await ProgressStore.completeRun(
       const PlayerProgress(),
       7,
+      distanceMeters: 90,
       jumps: 3,
       challenge: challenge,
     );
 
-    expect(firstRun.progress.coins, 42);
+    expect(firstRun.progress.coins, 18);
     expect(firstRun.progress.bestScore, 7);
+    expect(firstRun.progress.bestDistanceMeters, 90);
     expect(firstRun.earnedAchievements.map((item) => item.id), ['first_run']);
 
     final nextRun = await ProgressStore.completeRun(
       firstRun.progress,
       2,
+      distanceMeters: 60,
       challenge: DailyChallenge.forDate(DateTime(2026, 1, 2)),
     );
 
-    expect(nextRun.progress.coins, 47);
+    expect(nextRun.progress.coins, 20);
     expect(nextRun.progress.bestScore, 7);
     expect(nextRun.progress.totalRuns, 2);
     expect(await ProgressStore.load(), nextRun.progress);
   });
 
+  test('surviving longer pays better than restarting short runs', () async {
+    final challenge = DailyChallenge.forDate(DateTime(2026, 1, 1));
+    final shortRun = await ProgressStore.completeRun(
+      const PlayerProgress(),
+      0,
+      distanceMeters: 20,
+      challenge: challenge,
+    );
+    final restartedRun = await ProgressStore.completeRun(
+      shortRun.progress,
+      0,
+      distanceMeters: 20,
+      challenge: challenge,
+    );
+    final longRun = await ProgressStore.completeRun(
+      const PlayerProgress(),
+      0,
+      distanceMeters: 40,
+      challenge: challenge,
+    );
+
+    expect(restartedRun.progress.coins, 15);
+    expect(longRun.progress.coins, 16);
+    expect(longRun.coinsEarned, greaterThan(restartedRun.coinsEarned));
+  });
+
+  test('distance daily challenge completes at its meter target', () async {
+    const challenge = DailyChallenge(
+      id: 'daily_distance_test',
+      title: 'Distance',
+      description: 'Travel 100 meters.',
+      goal: ChallengeGoal.distance,
+      target: 100,
+      reward: 25,
+      dateKey: '2026-01-01',
+    );
+    final short = await ProgressStore.completeRun(
+      const PlayerProgress(),
+      0,
+      distanceMeters: 99,
+      challenge: challenge,
+    );
+    final completed = await ProgressStore.completeRun(
+      const PlayerProgress(),
+      0,
+      distanceMeters: 100,
+      challenge: challenge,
+    );
+
+    expect(short.dailyChallengeCompleted, isFalse);
+    expect(completed.dailyChallengeCompleted, isTrue);
+    expect(completed.progress.bestDistanceMeters, 100);
+  });
+
   test('buying a skin deducts coins and equips it', () async {
-    const progress = PlayerProgress(coins: 35);
+    const progress = PlayerProgress(coins: 120);
 
     final updated = await ProgressStore.buyOrEquip(progress, 'ice');
 
@@ -53,7 +113,7 @@ void main() {
 
   test('cosmetic upgrades equip the selected trail and persist', () async {
     final progress = await ProgressStore.completeRun(
-      const PlayerProgress(),
+      const PlayerProgress(coins: 140),
       20,
       challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
     );
@@ -97,6 +157,7 @@ void main() {
     final firstRun = await ProgressStore.completeRun(
       const PlayerProgress(),
       score,
+      distanceMeters: challengeDistance(challenge),
       jumps: jumps,
       challenge: challenge,
     );
@@ -106,6 +167,7 @@ void main() {
     final secondRun = await ProgressStore.completeRun(
       firstRun.progress,
       score,
+      distanceMeters: challengeDistance(challenge),
       jumps: jumps,
       challenge: challenge,
     );
@@ -117,28 +179,32 @@ void main() {
   test(
     'run contracts and risky pickups pay their advertised rewards',
     () async {
+      final challenge = DailyChallenge.forDate(DateTime(2026, 1, 1));
       final precision = await ProgressStore.completeRun(
         const PlayerProgress(),
         0,
+        distanceMeters: challengeDistance(challenge),
         perfectJumps: 5,
         pickupCoins: 5,
         contract: RunContract.all[0],
-        challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+        challenge: challenge,
       );
       expect(precision.contractCompleted, isTrue);
-      expect(precision.coinsEarned, 65);
-      expect(precision.progress.coins, 65);
+      expect(precision.coinsEarned, 60);
+      expect(precision.progress.coins, 60);
 
+      final nextChallenge = DailyChallenge.forDate(DateTime(2026, 1, 2));
       final powerGrab = await ProgressStore.completeRun(
         precision.progress,
         0,
         powerupsCollected: 1,
         contract: RunContract.all[1],
-        challenge: DailyChallenge.forDate(DateTime(2026, 1, 2)),
+        distanceMeters: challengeDistance(nextChallenge),
+        challenge: nextChallenge,
       );
       expect(powerGrab.contractCompleted, isTrue);
-      expect(powerGrab.coinsEarned, 40);
-      expect(powerGrab.progress.coins, 105);
+      expect(powerGrab.coinsEarned, 35);
+      expect(powerGrab.progress.coins, 95);
     },
   );
 
@@ -148,12 +214,14 @@ void main() {
     final standard = await ProgressStore.completeRun(
       progress,
       6,
+      distanceMeters: 210,
       pickupCoins: 10,
       challenge: challenge,
     );
     final doubled = await ProgressStore.completeRun(
       progress,
       6,
+      distanceMeters: 210,
       pickupCoins: 10,
       doubleRunCoins: true,
       challenge: challenge,
@@ -174,6 +242,7 @@ void main() {
         result = await ProgressStore.completeRun(
           progress,
           challenge.goal == ChallengeGoal.score ? challenge.target : 0,
+          distanceMeters: challengeDistance(challenge),
           jumps: challenge.goal == ChallengeGoal.jumps ? challenge.target : 0,
           challenge: challenge,
         );
@@ -199,6 +268,7 @@ void main() {
             (await ProgressStore.completeRun(
               progress,
               challenge.goal == ChallengeGoal.score ? challenge.target : 0,
+              distanceMeters: challengeDistance(challenge),
               jumps:
                   challenge.goal == ChallengeGoal.jumps ? challenge.target : 0,
               challenge: challenge,
@@ -212,6 +282,7 @@ void main() {
       final result = await ProgressStore.completeRun(
         progress,
         challenge.goal == ChallengeGoal.score ? challenge.target : 0,
+        distanceMeters: challengeDistance(challenge),
         jumps: challenge.goal == ChallengeGoal.jumps ? challenge.target : 0,
         challenge: challenge,
       );
@@ -232,6 +303,7 @@ void main() {
       result = await ProgressStore.completeRun(
         progress,
         challenge.goal == ChallengeGoal.score ? challenge.target : 0,
+        distanceMeters: challengeDistance(challenge),
         jumps: challenge.goal == ChallengeGoal.jumps ? challenge.target : 0,
         challenge: challenge,
       );
@@ -257,6 +329,7 @@ void main() {
         final result = await ProgressStore.completeRun(
           progress,
           challenge.goal == ChallengeGoal.score ? challenge.target : 0,
+          distanceMeters: challengeDistance(challenge),
           jumps: challenge.goal == ChallengeGoal.jumps ? challenge.target : 0,
           challenge: challenge,
         );
@@ -268,9 +341,10 @@ void main() {
 
       expect(milestoneResults.keys, containsAll([21, 28]));
       expect(milestoneResults[21]!.coinsEarned, greaterThan(75));
+      expect(milestoneResults[28]!.coinsEarned, greaterThan(105));
       expect(
-        milestoneResults[28]!.coinsEarned,
-        greaterThan(milestoneResults[21]!.coinsEarned),
+        ProgressStore.streakRewardFor(28),
+        greaterThan(ProgressStore.streakRewardFor(21)),
       );
       expect(progress.rewardedStreakMilestones, containsAll([21, 28]));
       expect(progress.unlockedCosmeticIds, isNot(contains('streak_trail_21')));
@@ -289,6 +363,7 @@ void main() {
       final result = await ProgressStore.completeRun(
         progress,
         challenge.goal == ChallengeGoal.score ? challenge.target : 0,
+        distanceMeters: challengeDistance(challenge),
         jumps: challenge.goal == ChallengeGoal.jumps ? challenge.target : 0,
         challenge: challenge,
       );
@@ -339,6 +414,7 @@ void main() {
     expect(migrated.coins, 12);
     expect(migrated.equippedSkinId, 'ice');
     expect(migrated.equippedTrailId, 'trail_none');
+    expect(migrated.bestDistanceMeters, 0);
     expect(migrated.unlockedAchievementIds, isEmpty);
     expect(migrated.currentStreak, 0);
     expect(migrated.longestStreak, 0);

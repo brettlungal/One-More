@@ -11,6 +11,7 @@ void main() {
 
     expect(middle.speed, greaterThan(opening.speed));
     expect(middle.spawnInterval, lessThan(opening.spawnInterval));
+    expect(middle.jumpRecovery, greaterThan(opening.jumpRecovery));
     expect(middle.level, greaterThan(opening.level));
     expect(capped.speed, greaterThan(middle.speed));
     expect(beyondCap.speed, capped.speed);
@@ -30,6 +31,14 @@ void main() {
     expect(
       sprintFinish.obstaclePairChance,
       greaterThan(sprintStart.obstaclePairChance),
+    );
+    expect(
+      sprintFinish.obstacleTripleChance,
+      greaterThan(sprintStart.obstacleTripleChance),
+    );
+    expect(
+      sprintFinish.bonusCoinChance,
+      greaterThan(sprintStart.bonusCoinChance),
     );
   });
 }

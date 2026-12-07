@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../services/ads_service.dart';
 import '../game/game.dart';
+import '../core/ui/track_style.dart';
 import 'progress_store.dart';
 import 'widgets/pulse.dart';
 
@@ -49,6 +50,7 @@ class _HomeState extends State<Home> {
       final outcome = await ProgressStore.completeRun(
         current,
         result.score,
+        distanceMeters: result.distanceMeters,
         jumps: result.jumps,
         perfectJumps: result.perfectJumps,
         powerupsCollected: result.powerupsCollected,
@@ -208,7 +210,7 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF0A0F1D),
+    backgroundColor: TrackStyle.ink,
     body: FutureBuilder<PlayerProgress>(
       future: _progressFuture,
       builder: (context, snapshot) {
@@ -223,7 +225,7 @@ class _HomeState extends State<Home> {
         }
         if (!snapshot.hasData) {
           return const Center(
-            child: CircularProgressIndicator(color: Color(0xFFFFC857)),
+            child: CircularProgressIndicator(color: TrackStyle.coral),
           );
         }
 
@@ -235,46 +237,55 @@ class _HomeState extends State<Home> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxHeight < 760;
+              final verticalPadding = compact ? 26.0 : 34.0;
               return SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  compact ? 8 : 14,
-                  20,
-                  compact ? 10 : 18,
-                ),
+                padding: EdgeInsets.fromLTRB(22, compact ? 8 : 16, 22, 18),
                 child: Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 520),
+                    constraints: BoxConstraints(
+                      maxWidth: 520,
+                      minHeight:
+                          constraints.maxHeight > verticalPadding
+                              ? constraints.maxHeight - verticalPadding
+                              : 0,
+                    ),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _HomeHeader(
                           coins: progress.coins,
                           onShop: () => _openShop(progress),
                         ),
-                        SizedBox(height: compact ? 5 : 12),
+                        SizedBox(height: compact ? 14 : 24),
                         Text(
                           'ONE MORE.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: compact ? 40 : 54,
-                            fontWeight: FontWeight.w900,
-                            height: 1,
-                            letterSpacing: -2,
+                          style: TrackStyle.display.copyWith(
+                            fontSize: compact ? 52 : 68,
+                            letterSpacing: -1.5,
                           ),
                         ),
-                        SizedBox(height: compact ? 2 : 6),
+                        const SizedBox(height: 3),
+                        Text(
+                          'HOW FAR CAN YOU GO?',
+                          textAlign: TextAlign.center,
+                          style: TrackStyle.label.copyWith(
+                            color: TrackStyle.muted,
+                            fontSize: 11,
+                            letterSpacing: 2,
+                          ),
+                        ),
+                        SizedBox(height: compact ? 3 : 8),
                         Pulse(
                           isAnimating: true,
                           color: progress.equippedSkin.color,
-                          size: compact ? 86 : 132,
+                          size: compact ? 104 : 132,
                         ),
-                        const SizedBox(height: 4),
+                        SizedBox(height: compact ? 4 : 8),
                         _RecordCard(
-                          bestScore: progress.bestScore,
+                          bestDistanceMeters: progress.bestDistanceMeters,
                           skin: progress.equippedSkin,
-                          unlockedCount: progress.unlockedSkinIds.length,
                           compact: compact,
                         ),
                         SizedBox(height: compact ? 8 : 12),
@@ -298,59 +309,40 @@ class _HomeState extends State<Home> {
                           onPressed:
                               () => _chooseContractAndPlay(progress, challenge),
                           style: FilledButton.styleFrom(
-                            backgroundColor: progress.equippedSkin.color,
-                            foregroundColor: const Color(0xFF111421),
+                            backgroundColor: TrackStyle.coral,
+                            foregroundColor: TrackStyle.ink,
                             padding: EdgeInsets.symmetric(
-                              vertical: compact ? 12 : 16,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
+                              vertical: compact ? 14 : 17,
                             ),
                           ),
                           child: const Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.play_arrow_rounded, size: 23),
+                              Icon(Icons.play_arrow_rounded, size: 22),
                               SizedBox(width: 8),
-                              Text(
-                                'PLAY',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 2,
-                                ),
-                              ),
+                              Text('PLAY', style: TrackStyle.label),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 6),
                         Row(
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
                                 onPressed: () => _openShop(progress),
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: const BorderSide(
-                                    color: Color(0xFF34415A),
-                                  ),
+                                  foregroundColor: TrackStyle.chalk,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(13),
                                   ),
                                 ),
                                 icon: const Icon(
                                   Icons.palette_outlined,
-                                  size: 16,
+                                  size: 17,
                                 ),
                                 label: const Text(
-                                  'CUSTOMIZE',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                  'LOOKBOOK',
+                                  style: TrackStyle.label,
                                 ),
                               ),
                             ),
@@ -360,27 +352,18 @@ class _HomeState extends State<Home> {
                                 onPressed:
                                     () => _openCollection(progress, challenge),
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFFFFC857),
-                                  side: const BorderSide(
-                                    color: Color(0xFF34415A),
-                                  ),
+                                  foregroundColor: TrackStyle.amber,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 10,
                                   ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
                                 ),
                                 icon: const Icon(
-                                  Icons.collections_bookmark_rounded,
-                                  size: 16,
+                                  Icons.workspace_premium_outlined,
+                                  size: 17,
                                 ),
                                 label: Text(
                                   'COLLECTION  ${progress.unlockedAchievementIds.length}/${Achievement.all.length}',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                  style: TrackStyle.label,
                                 ),
                               ),
                             ),
@@ -413,50 +396,32 @@ class _HomeStreakCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     key: const ValueKey('home-streak-card'),
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [Color(0xFF3B2630), Color(0xFF211F31)],
+    padding: const EdgeInsets.symmetric(vertical: 9),
+    decoration: const BoxDecoration(
+      border: Border(
+        top: BorderSide(color: TrackStyle.rule),
+        bottom: BorderSide(color: TrackStyle.rule),
       ),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFFFF8A4C).withValues(alpha: 0.6)),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x221E0E10),
-          blurRadius: 16,
-          offset: Offset(0, 5),
-        ),
-      ],
     ),
     child: Row(
       children: [
         const Icon(
           Icons.local_fire_department_rounded,
-          color: Color(0xFFFF8A4C),
-          size: 38,
+          color: TrackStyle.coral,
+          size: 28,
         ),
-        const SizedBox(width: 8),
-        Text(
-          '$current',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 38,
-            height: 1,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
+        const SizedBox(width: 10),
+        Text('$current', style: TrackStyle.display.copyWith(fontSize: 34)),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'DAY STREAK',
-                style: TextStyle(
-                  color: Color(0xFFFFC857),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.4,
+                style: TrackStyle.label.copyWith(
+                  color: TrackStyle.amber,
+                  fontSize: 13,
                 ),
               ),
               const SizedBox(height: 3),
@@ -466,7 +431,7 @@ class _HomeStreakCard extends StatelessWidget {
                     : 'Best $best days  ·  next reward $nextMilestone',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFADB7CA), fontSize: 10),
+                style: const TextStyle(color: TrackStyle.muted, fontSize: 11),
               ),
             ],
           ),
@@ -500,20 +465,8 @@ class StreakCelebrationDialog extends StatelessWidget {
       builder:
           (context, scale, child) =>
               Transform.scale(scale: scale, child: child),
-      child: Container(
+      child: Padding(
         padding: const EdgeInsets.fromLTRB(26, 30, 26, 24),
-        decoration: BoxDecoration(
-          color: const Color(0xFF151D30),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: const Color(0xFFFF8A4C), width: 1.5),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x55FF8A4C),
-              blurRadius: 28,
-              spreadRadius: 2,
-            ),
-          ],
-        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -527,7 +480,7 @@ class StreakCelebrationDialog extends StatelessWidget {
               child: const Icon(
                 Icons.local_fire_department_rounded,
                 key: ValueKey('streak-celebration-flame'),
-                color: Color(0xFFFF8A4C),
+                color: TrackStyle.coral,
                 size: 78,
               ),
             ),
@@ -536,10 +489,11 @@ class StreakCelebrationDialog extends StatelessWidget {
               'STREAK EXTENDED!',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Color(0xFFFFC857),
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 2,
+                color: TrackStyle.amber,
+                fontFamily: 'BarlowCondensed',
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.8,
               ),
             ),
             const SizedBox(height: 2),
@@ -552,19 +506,21 @@ class StreakCelebrationDialog extends StatelessWidget {
                     '$value',
                     key: const ValueKey('streak-celebration-count'),
                     style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 72,
+                      color: TrackStyle.chalk,
+                      fontFamily: 'BarlowCondensed',
+                      fontSize: 82,
                       height: 1,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
             ),
             const Text(
               'DAY STREAK',
               style: TextStyle(
-                color: Color(0xFFFF8A4C),
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
+                color: TrackStyle.coral,
+                fontFamily: 'BarlowCondensed',
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
                 letterSpacing: 3,
               ),
             ),
@@ -575,7 +531,7 @@ class StreakCelebrationDialog extends StatelessWidget {
               '${cosmetic == null ? '' : ' · ${cosmetic!.name} unlocked'}',
               textAlign: TextAlign.center,
               style: const TextStyle(
-                color: Color(0xFFADB7CA),
+                color: TrackStyle.muted,
                 fontSize: 12,
                 height: 1.4,
               ),
@@ -586,8 +542,8 @@ class StreakCelebrationDialog extends StatelessWidget {
               child: FilledButton(
                 onPressed: () => Navigator.of(context).pop(),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF8A4C),
-                  foregroundColor: const Color(0xFF111421),
+                  backgroundColor: TrackStyle.coral,
+                  foregroundColor: TrackStyle.ink,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: const Text(
@@ -621,48 +577,30 @@ class _DailyChallengeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.all(compact ? 12 : 15),
-    decoration: BoxDecoration(
-      color: const Color(0xFF151D30),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFF34415A)),
-    ),
+    padding: EdgeInsets.symmetric(vertical: compact ? 8 : 10),
     child: Row(
       children: [
-        Container(
-          width: compact ? 34 : 40,
-          height: compact ? 34 : 40,
-          decoration: BoxDecoration(
-            color: const Color(0xFFFFC857).withValues(alpha: 0.13),
-            borderRadius: BorderRadius.circular(13),
-          ),
-          child: Icon(
-            isComplete ? Icons.check_rounded : Icons.today_rounded,
-            color: const Color(0xFFFFC857),
-          ),
+        Icon(
+          isComplete ? Icons.check_circle_outline : Icons.route_outlined,
+          color: TrackStyle.cyan,
+          size: compact ? 25 : 28,
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 isComplete ? 'DAILY CHALLENGE COMPLETE' : 'TODAY’S CHALLENGE',
-                style: const TextStyle(
-                  color: Color(0xFFFFC857),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.1,
+                style: TrackStyle.label.copyWith(
+                  color: TrackStyle.cyan,
+                  fontSize: 11,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
                 challenge.title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: TrackStyle.title.copyWith(fontSize: 17),
               ),
               Text(
                 isComplete
@@ -670,7 +608,7 @@ class _DailyChallengeCard extends StatelessWidget {
                     : challenge.description,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFF9BA7C0), fontSize: 10),
+                style: const TextStyle(color: TrackStyle.muted, fontSize: 11),
               ),
             ],
           ),
@@ -681,15 +619,14 @@ class _DailyChallengeCard extends StatelessWidget {
           children: [
             const Icon(
               Icons.monetization_on_rounded,
-              color: Color(0xFFFFC857),
-              size: 17,
+              color: TrackStyle.amber,
+              size: 16,
             ),
             Text(
               isComplete ? 'DONE' : '+${challenge.reward}',
-              style: const TextStyle(
-                color: Color(0xFFFFC857),
-                fontSize: 9,
-                fontWeight: FontWeight.w900,
+              style: TrackStyle.metric.copyWith(
+                color: TrackStyle.amber,
+                fontSize: 11,
               ),
             ),
             TextButton(
@@ -698,12 +635,9 @@ class _DailyChallengeCard extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 minimumSize: const Size(40, 18),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                foregroundColor: const Color(0xFF9BA7C0),
+                foregroundColor: TrackStyle.muted,
               ),
-              child: const Text(
-                'DETAILS',
-                style: TextStyle(fontSize: 8, letterSpacing: 0.8),
-              ),
+              child: const Text('DETAILS', style: TrackStyle.label),
             ),
           ],
         ),
@@ -727,10 +661,7 @@ class _RunContractSheetState extends State<_RunContractSheet> {
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.8,
     ),
-    decoration: const BoxDecoration(
-      color: Color(0xFF111827),
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
+    decoration: const BoxDecoration(color: TrackStyle.panel),
     child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
       child: Column(
@@ -741,28 +672,20 @@ class _RunContractSheetState extends State<_RunContractSheet> {
             child: Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFF48546A),
-                borderRadius: BorderRadius.circular(4),
-              ),
+              decoration: const BoxDecoration(color: TrackStyle.quiet),
             ),
           ),
           const SizedBox(height: 18),
           const Text(
             'CHOOSE YOUR RUN',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.8,
-            ),
+            style: TrackStyle.display,
           ),
           const SizedBox(height: 6),
           const Text(
             'Pick a mode, then take on a bonus objective.',
             textAlign: TextAlign.center,
-            style: TextStyle(color: Color(0xFF9BA7C0), fontSize: 12),
+            style: TextStyle(color: TrackStyle.muted, fontSize: 12),
           ),
           const SizedBox(height: 14),
           Row(
@@ -787,7 +710,7 @@ class _RunContractSheetState extends State<_RunContractSheet> {
           const SizedBox(height: 16),
           for (final contract in RunContract.all)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 6),
               child: _RunContractTile(contract: contract, mode: _mode),
             ),
         ],
@@ -805,20 +728,17 @@ class _RunContractTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isPrecision = contract.goal == RunContractGoal.perfectJumps;
-    final accent =
-        isPrecision ? const Color(0xFFFFC857) : const Color(0xFF61DDF5);
+    final accent = isPrecision ? TrackStyle.amber : TrackStyle.cyan;
     return Material(
-      color: const Color(0xFF192238),
-      borderRadius: BorderRadius.circular(16),
+      color: Colors.transparent,
       child: InkWell(
         key: ValueKey('contract-${contract.id}'),
-        borderRadius: BorderRadius.circular(16),
         onTap:
             () => Navigator.of(
               context,
             ).pop(RunSetup(mode: mode, contract: contract)),
         child: Padding(
-          padding: const EdgeInsets.all(15),
+          padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(
             children: [
               Icon(
@@ -835,19 +755,17 @@ class _RunContractTile extends StatelessWidget {
                   children: [
                     Text(
                       contract.title.toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.8,
+                      style: TrackStyle.label.copyWith(
+                        color: TrackStyle.chalk,
+                        fontSize: 15,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       contract.description,
                       style: const TextStyle(
-                        color: Color(0xFF9BA7C0),
-                        fontSize: 11,
+                        color: TrackStyle.muted,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -856,11 +774,7 @@ class _RunContractTile extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 '+${contract.reward} COINS',
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: TrackStyle.metric.copyWith(color: accent, fontSize: 11),
               ),
             ],
           ),
@@ -884,20 +798,20 @@ class _RunModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSprint = mode == RunMode.sprint;
-    final accent = isSprint ? const Color(0xFF61DDF5) : const Color(0xFFFFC857);
+    final accent = isSprint ? TrackStyle.cyan : TrackStyle.amber;
     return Material(
-      color: const Color(0xFF192238),
-      borderRadius: BorderRadius.circular(14),
+      color: Colors.transparent,
       child: InkWell(
         key: ValueKey('mode-${mode.name}'),
-        borderRadius: BorderRadius.circular(14),
         onTap: onPressed,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isSelected ? accent : const Color(0xFF29344C),
+            border: Border(
+              bottom: BorderSide(
+                color: isSelected ? accent : TrackStyle.rule,
+                width: isSelected ? 2 : 1,
+              ),
             ),
           ),
           child: Column(
@@ -911,15 +825,16 @@ class _RunModeTile extends StatelessWidget {
               Text(
                 isSprint ? '60-SECOND SPRINT' : 'ENDLESS',
                 style: TextStyle(
-                  color: isSelected ? accent : Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
+                  color: isSelected ? accent : TrackStyle.chalk,
+                  fontFamily: 'BarlowCondensed',
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 3),
               Text(
                 isSprint ? 'Beat the clock' : 'Chase your record',
-                style: const TextStyle(color: Color(0xFF9BA7C0), fontSize: 9),
+                style: const TextStyle(color: TrackStyle.muted, fontSize: 10),
               ),
             ],
           ),
@@ -944,12 +859,9 @@ class _CollectionSheet extends StatelessWidget {
       progress.longestStreak,
     );
     return Container(
-      height: MediaQuery.sizeOf(context).height * 0.84,
+      height: MediaQuery.sizeOf(context).height * 0.94,
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
-      decoration: const BoxDecoration(
-        color: Color(0xFF111827),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      decoration: const BoxDecoration(color: TrackStyle.panel),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -957,36 +869,30 @@ class _CollectionSheet extends StatelessWidget {
             child: Container(
               width: 40,
               height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFF48546A),
-                borderRadius: BorderRadius.circular(4),
-              ),
+              decoration: BoxDecoration(color: TrackStyle.quiet),
             ),
           ),
           const SizedBox(height: 18),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'YOUR PROGRESS',
                       style: TextStyle(
-                        color: Color(0xFF9BA7C0),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
+                        color: TrackStyle.muted,
+                        fontFamily: 'BarlowCondensed',
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                         letterSpacing: 1.6,
                       ),
                     ),
                     SizedBox(height: 5),
                     Text(
                       'Collection',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 25,
-                        fontWeight: FontWeight.w900,
-                      ),
+                      style: TrackStyle.display.copyWith(fontSize: 32),
                     ),
                   ],
                 ),
@@ -999,7 +905,7 @@ class _CollectionSheet extends StatelessWidget {
             '$unlockedCosmetics cosmetics unlocked'
             '  ·  ${progress.totalRuns} runs'
             '  ·  ${progress.totalJumps} jumps',
-            style: const TextStyle(color: Color(0xFF9BA7C0), fontSize: 11),
+            style: const TextStyle(color: TrackStyle.muted, fontSize: 12),
           ),
           const SizedBox(height: 16),
           Expanded(
@@ -1130,11 +1036,12 @@ class _StreakSummary extends StatelessWidget {
             ? CosmeticItem.byId(ProgressStore.streakCosmeticId(milestone))
             : null;
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF192238),
-        borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: const Color(0xFF3E3540)),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: const BoxDecoration(
+        border: Border(
+          top: BorderSide(color: TrackStyle.rule),
+          bottom: BorderSide(color: TrackStyle.rule),
+        ),
       ),
       child: Row(
         children: [
@@ -1150,10 +1057,9 @@ class _StreakSummary extends StatelessWidget {
               children: [
                 Text(
                   '$current ${current == 1 ? 'DAY' : 'DAYS'} · BEST $longest',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
+                  style: TrackStyle.label.copyWith(
+                    color: TrackStyle.chalk,
+                    fontSize: 14,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1177,9 +1083,10 @@ class _StreakSummary extends StatelessWidget {
             Text(
               '$current',
               style: const TextStyle(
-                color: Color(0xFFFF8A4C),
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
+                color: TrackStyle.coral,
+                fontSize: 30,
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
               ),
             ),
         ],
@@ -1209,17 +1116,18 @@ class _CollectionSection extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              color: Color(0xFFFFC857),
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
+              color: TrackStyle.amber,
+              fontFamily: 'BarlowCondensed',
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
               letterSpacing: 1.3,
             ),
           ),
           Text(
             trailing,
             style: const TextStyle(
-              color: Color(0xFF9BA7C0),
-              fontSize: 9,
+              color: TrackStyle.muted,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -1252,22 +1160,15 @@ class _AchievementTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
+    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
     decoration: BoxDecoration(
-      color: const Color(0xFF192238),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(
-        color:
-            isUnlocked
-                ? color.withValues(alpha: 0.45)
-                : const Color(0xFF29344C),
-      ),
+      border: Border(bottom: BorderSide(color: TrackStyle.rule)),
     ),
     child: Row(
       children: [
         Icon(
           isUnlocked ? icon : Icons.lock_outline_rounded,
-          color: isUnlocked ? color : const Color(0xFF77839B),
+          color: isUnlocked ? color : TrackStyle.quiet,
           size: 21,
         ),
         const SizedBox(width: 11),
@@ -1275,27 +1176,21 @@ class _AchievementTile extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              Text(title, style: TrackStyle.title.copyWith(fontSize: 16)),
               const SizedBox(height: 3),
               Text(
                 description,
-                style: const TextStyle(color: Color(0xFF9BA7C0), fontSize: 10),
+                style: const TextStyle(color: TrackStyle.muted, fontSize: 11),
               ),
               if (!isUnlocked && progress != null) ...[
                 const SizedBox(height: 4),
                 Text(
                   progress!,
                   style: const TextStyle(
-                    color: Color(0xFFFFC857),
-                    fontSize: 9,
-                    fontWeight: FontWeight.w800,
+                    color: TrackStyle.amber,
+                    fontSize: 10,
+                    fontFamily: 'BarlowCondensed',
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -1307,8 +1202,9 @@ class _AchievementTile extends StatelessWidget {
           isUnlocked ? 'DONE' : '+$reward',
           style: TextStyle(
             color: isUnlocked ? color : const Color(0xFF9BA7C0),
-            fontSize: 9,
-            fontWeight: FontWeight.w900,
+            fontSize: 11,
+            fontFamily: 'BarlowCondensed',
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],
@@ -1329,12 +1225,7 @@ class _UnlockedChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    decoration: BoxDecoration(
-      color: const Color(0xFF192238),
-      borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: const Color(0xFF29344C)),
-    ),
+    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1342,10 +1233,9 @@ class _UnlockedChip extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           name,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
+          style: TrackStyle.label.copyWith(
+            color: TrackStyle.chalk,
+            fontSize: 12,
           ),
         ),
       ],
@@ -1363,17 +1253,16 @@ class _HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      const Row(
+      Row(
         children: [
-          Icon(Icons.bolt_rounded, color: Color(0xFFFFC857), size: 22),
-          SizedBox(width: 6),
+          Container(width: 3, height: 22, color: TrackStyle.coral),
+          const SizedBox(width: 8),
           Text(
-            'ONE MORE',
-            style: TextStyle(
-              color: Colors.white,
+            'DISTANCE RUN',
+            style: TrackStyle.label.copyWith(
+              color: TrackStyle.muted,
               fontSize: 12,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.5,
+              letterSpacing: 1.2,
             ),
           ),
         ],
@@ -1384,14 +1273,13 @@ class _HomeHeader extends StatelessWidget {
           TextButton.icon(
             onPressed: onShop,
             style: TextButton.styleFrom(
-              foregroundColor: const Color(0xFFFFC857),
-              backgroundColor: const Color(0xFF192238),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              foregroundColor: TrackStyle.amber,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
             ),
-            icon: const Icon(Icons.monetization_on_rounded, size: 18),
+            icon: const Icon(Icons.monetization_on_rounded, size: 17),
             label: Text(
               '$coins',
-              style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14),
+              style: TrackStyle.metric.copyWith(fontSize: 15),
             ),
           ),
         ],
@@ -1442,54 +1330,59 @@ class _AdPrivacyOptionsButtonState extends State<_AdPrivacyOptionsButton> {
 
 class _RecordCard extends StatelessWidget {
   const _RecordCard({
-    required this.bestScore,
+    required this.bestDistanceMeters,
     required this.skin,
-    required this.unlockedCount,
     required this.compact,
   });
 
-  final int bestScore;
+  final int bestDistanceMeters;
   final PlayerSkin skin;
-  final int unlockedCount;
   final bool compact;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: EdgeInsets.symmetric(
-      horizontal: compact ? 10 : 18,
-      vertical: compact ? 10 : 15,
-    ),
-    decoration: BoxDecoration(
-      color: const Color(0xFF151D30),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFF29344C)),
+      horizontal: compact ? 4 : 8,
+      vertical: compact ? 7 : 10,
     ),
     child: Row(
       children: [
         Expanded(
-          child: _RecordValue(
-            label: 'PERSONAL BEST',
-            value: '$bestScore',
-            icon: Icons.emoji_events_rounded,
-            color: const Color(0xFFFFC857),
+          flex: 5,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'PERSONAL BEST',
+                  style: TrackStyle.label.copyWith(
+                    color: TrackStyle.amber,
+                    fontSize: 11,
+                    letterSpacing: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  '${bestDistanceMeters}m',
+                  style: TrackStyle.display.copyWith(
+                    color: TrackStyle.chalk,
+                    fontSize: compact ? 39 : 46,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        Container(width: 1, height: 34, color: const Color(0xFF29344C)),
+        Container(width: 1, height: 38, color: TrackStyle.rule),
+        Container(width: 1, height: 38, color: TrackStyle.rule),
         Expanded(
+          flex: 3,
           child: _RecordValue(
-            label: 'YOUR LOOK',
+            label: 'RUNNER',
             value: skin.name.toUpperCase(),
             icon: Icons.circle,
             color: skin.color,
-          ),
-        ),
-        Container(width: 1, height: 34, color: const Color(0xFF29344C)),
-        Expanded(
-          child: _RecordValue(
-            label: 'UNLOCKED',
-            value: '$unlockedCount / ${PlayerSkin.all.length}',
-            icon: Icons.palette_rounded,
-            color: const Color(0xFF9BA7C0),
           ),
         ),
       ],
@@ -1512,7 +1405,7 @@ class _RecordValue extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 8),
+    padding: const EdgeInsets.symmetric(horizontal: 4),
     child: Column(
       children: [
         Icon(icon, size: 15, color: color),
@@ -1521,22 +1414,17 @@ class _RecordValue extends StatelessWidget {
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w900,
-          ),
+          style: TrackStyle.title.copyWith(fontSize: 12),
         ),
         const SizedBox(height: 3),
         Text(
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Color(0xFF7E8AA3),
-            fontSize: 7,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.5,
+          style: TrackStyle.label.copyWith(
+            color: TrackStyle.quiet,
+            fontSize: 9,
+            letterSpacing: 0.3,
           ),
         ),
       ],
@@ -1688,46 +1576,37 @@ class _SkinShopState extends State<_SkinShop> {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: MediaQuery.sizeOf(context).height * 0.84,
+    height: MediaQuery.sizeOf(context).height * 0.94,
     padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
-    decoration: const BoxDecoration(
-      color: Color(0xFF111827),
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
+    decoration: const BoxDecoration(color: TrackStyle.panel),
     child: Column(
       children: [
         Container(
           width: 40,
           height: 4,
-          decoration: BoxDecoration(
-            color: const Color(0xFF48546A),
-            borderRadius: BorderRadius.circular(4),
-          ),
+          decoration: BoxDecoration(color: TrackStyle.quiet),
         ),
         const SizedBox(height: 20),
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'THE LOOKBOOK',
+                    'PERSONALISE',
                     style: TextStyle(
-                      color: Color(0xFF9BA7C0),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.6,
+                      color: TrackStyle.muted,
+                      fontFamily: 'BarlowCondensed',
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.5,
                     ),
                   ),
                   SizedBox(height: 5),
                   Text(
-                    'Make it yours',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 25,
-                      fontWeight: FontWeight.w900,
-                    ),
+                    'THE LOOKBOOK',
+                    style: TrackStyle.display.copyWith(fontSize: 32),
                   ),
                 ],
               ),
@@ -1739,39 +1618,47 @@ class _SkinShopState extends State<_SkinShop> {
         const Align(
           alignment: Alignment.centerLeft,
           child: Text(
-            'Earn coins every run. Unlock colors, trails, effects, and worlds.',
-            style: TextStyle(color: Color(0xFF9BA7C0), fontSize: 12),
+            'A new look for the next lap.',
+            style: TextStyle(color: TrackStyle.muted, fontSize: 12),
           ),
         ),
         const SizedBox(height: 14),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (var index = 0; index < _shopCategories.length; index++)
-                Padding(
-                  padding: const EdgeInsets.only(right: 7),
-                  child: ChoiceChip(
-                    label: Text(_shopCategories[index]),
-                    selected: _selectedCategory == index,
-                    onSelected:
-                        (_) => setState(() => _selectedCategory = index),
-                    selectedColor: const Color(0xFFFFC857),
-                    backgroundColor: const Color(0xFF192238),
-                    labelStyle: TextStyle(
-                      color:
-                          _selectedCategory == index
-                              ? const Color(0xFF111421)
-                              : const Color(0xFFADB7CA),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
+        Row(
+          children: [
+            for (var index = 0; index < _shopCategories.length; index++)
+              Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _selectedCategory = index),
+                  child: Container(
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color:
+                              _selectedCategory == index
+                                  ? TrackStyle.coral
+                                  : TrackStyle.rule,
+                          width: _selectedCategory == index ? 2 : 1,
+                        ),
+                      ),
                     ),
-                    side: BorderSide.none,
-                    visualDensity: VisualDensity.compact,
+                    child: Text(
+                      _shopCategories[index],
+                      maxLines: 1,
+                      style: TrackStyle.label.copyWith(
+                        color:
+                            _selectedCategory == index
+                                ? TrackStyle.chalk
+                                : TrackStyle.muted,
+                        fontSize: 11,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
         const SizedBox(height: 10),
         Expanded(
@@ -1831,19 +1718,9 @@ class _ShopItemTile extends StatelessWidget {
             ? '$price COINS'
             : 'NEED ${price - coins}';
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 3),
       decoration: BoxDecoration(
-        color:
-            isEquipped
-                ? color.withValues(alpha: 0.09)
-                : const Color(0xFF192238),
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color:
-              isEquipped
-                  ? color.withValues(alpha: 0.7)
-                  : const Color(0xFF29344C),
-        ),
+        border: Border(bottom: BorderSide(color: TrackStyle.rule)),
       ),
       child: Row(
         children: [
@@ -1851,8 +1728,8 @@ class _ShopItemTile extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.16),
-              shape: BoxShape.circle,
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(4),
             ),
             child: Icon(icon, color: color, size: 22),
           ),
@@ -1861,23 +1738,13 @@ class _ShopItemTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+                Text(name, style: TrackStyle.title.copyWith(fontSize: 17)),
                 const SizedBox(height: 3),
                 Text(
                   description,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF8A96AD),
-                    fontSize: 10,
-                  ),
+                  style: const TextStyle(color: TrackStyle.muted, fontSize: 11),
                 ),
               ],
             ),
@@ -1928,28 +1795,14 @@ class _CoinBalance extends StatelessWidget {
   final int coins;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    decoration: BoxDecoration(
-      color: const Color(0xFF192238),
-      borderRadius: BorderRadius.circular(30),
-    ),
-    child: Row(
-      children: [
-        const Icon(
-          Icons.monetization_on_rounded,
-          color: Color(0xFFFFC857),
-          size: 18,
-        ),
-        const SizedBox(width: 5),
-        Text(
-          '$coins',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ],
-    ),
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(Icons.circle, color: TrackStyle.amber, size: 12),
+      const SizedBox(width: 6),
+      Text(
+        '$coins',
+        style: TrackStyle.metric.copyWith(color: TrackStyle.chalk),
+      ),
+    ],
   );
 }

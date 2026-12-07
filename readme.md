@@ -1,8 +1,8 @@
 # One More
 
 One More is a quick, swipe-controlled endless runner built with Flutter. Jump
-over the blocks, build a streak, and see if your next run can beat your personal
-best.
+over the obstacles, build a streak, and see if your next run can beat your
+distance record.
 
 ## Play
 
@@ -10,18 +10,20 @@ best.
   swipes produce higher jumps, within a bounded range.
 - Jumps have a short crouch, smooth rise and fall, and a squash on landing;
   the player stretches on takeoff and while moving through the air.
-- Pick **Endless** to chase your record or **60-second Sprint** for a timed
-  score attack. Endless difficulty ramps steadily over time; Sprint starts
-  faster and ramps more quickly to keep the short run intense.
+- Pick **Endless** to chase your distance record or **60-second Sprint** for a
+  timed run. Difficulty increases over time with faster obstacles, tighter
+  spawn intervals, and more multi-obstacle patterns.
 - Choose a run contract before each run: land five perfectly timed jumps or
-  risk a jump to grab a shield. Completing it earns bonus coins.
+  risk a jump to grab a power-up. Completing it earns bonus coins.
 - Time jumps as an obstacle approaches to earn **Perfect** jumps. Chain perfect
   clears to build a combo and boost your score; missing the timing breaks the
   chain. Haptics and on-screen feedback call out clean timing and combo steps.
 - Blocks, spikes, and pillars vary in shape and height. Obstacles get taller
-  and arrive closer together as a run progresses; later runs also introduce
-  close pairs. Coins and shields hover over obstacles, so reaching them takes a
-  well-judged jump.
+  and arrive closer together as a run progresses, with pairs and occasional
+  triples. A downward swipe uses a collected ground-slam charge to descend
+  quickly: landing on a block destroys it for a reward and a small rebound,
+  while slamming a spike ends the run. Coin trails mark risky jump routes;
+  later difficulty adds more valuable bonus coins.
 - Each world has its own moving scenery and atmosphere, with distant terrain,
   sky details, and a scrolling speed track.
 - After a run, players can optionally watch a rewarded ad to double only the
@@ -30,9 +32,9 @@ best.
   returning to the home screen. After a collision, one optional rewarded revive
   is available per run. Ads are never shown during active gameplay.
 - Pause whenever you need a break.
-- Collect rewards after a run: every run earns 5 coins, plus 1 coin for every
-  3 score points. Optional coin pickups and completed run contracts add extra
-  coins.
+- Collect distance-based rewards after a run: every 30 meters earns a coin.
+  Coin trails, bonus coins, destroyed blocks, and completed run contracts add
+  extra coins, so surviving longer out-earns repeated short restarts.
 - Complete the daily challenge to protect your streak for the day. Consecutive
   daily completions build a streak; missing a day resets the current streak,
   while your longest streak is kept. Completing a daily challenge celebrates

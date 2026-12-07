@@ -12,12 +12,19 @@ class RunDifficulty {
   }
 
   double get speed =>
-      mode == RunMode.sprint ? 275 + 115 * progress : 255 + 105 * progress;
+      mode == RunMode.sprint ? 280 + 150 * progress : 230 + 190 * progress;
 
   double get spawnInterval =>
-      mode == RunMode.sprint ? 1.15 - 0.23 * progress : 1.35 - 0.30 * progress;
+      mode == RunMode.sprint ? 1.15 - 0.30 * progress : 1.45 - 0.55 * progress;
 
-  double get obstaclePairChance => 0.12 + 0.12 * progress;
+  double get obstaclePairChance => 0.12 + 0.24 * progress;
+
+  double get obstacleTripleChance => 0.02 + 0.10 * progress;
+
+  double get bonusCoinChance => 0.08 + 0.32 * progress;
+
+  double get jumpRecovery =>
+      mode == RunMode.sprint ? 0.10 + 0.22 * progress : 0.08 + 0.28 * progress;
 
   int get level => 1 + (progress * 4).floor();
 }

@@ -1,4 +1,4 @@
-enum PickupType { coin, shield }
+enum PickupType { coin, bonusCoin, shield, groundSlam }
 
 class Pickup {
   Pickup({required this.x, required this.y, required this.type});

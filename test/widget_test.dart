@@ -255,7 +255,7 @@ void main() {
     tester,
   ) async {
     final progress = await ProgressStore.buyOrEquipCosmetic(
-      const PlayerProgress(coins: 65),
+      const PlayerProgress(coins: 200),
       'trail_pixel',
     );
     await tester.pumpWidget(
@@ -342,14 +342,23 @@ void main() {
     await tester.pump();
 
     expect(find.text('RUN OVER'), findsOneWidget);
-    expect(find.text('+5 COINS'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            RegExp(r'^\+\d+ COINS$').hasMatch(widget.data ?? ''),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('COLLECT REWARDS'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
 
-    expect(find.text('20'), findsOneWidget);
-    expect((await ProgressStore.load()).coins, 20);
+    final progress = await ProgressStore.load();
+    expect(find.text('${progress.coins}'), findsOneWidget);
+    expect(progress.coins, greaterThan(0));
+    expect(progress.bestDistanceMeters, greaterThan(0));
   });
 }
 

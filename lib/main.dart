@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:one_more/services/ads_service.dart';
+import 'package:one_more/ui/core/ui/track_style.dart';
 import 'package:one_more/ui/home/home.dart';
 
 void main() {
@@ -18,15 +19,7 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'ONE MORE',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFFFF5C67),
-          brightness: Brightness.dark,
-        ),
-        scaffoldBackgroundColor: const Color(0xFF0A0F1D),
-        useMaterial3: true,
-      ),
+      theme: TrackStyle.theme,
       home: const Home(),
     );
   }
