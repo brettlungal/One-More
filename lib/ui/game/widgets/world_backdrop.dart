@@ -180,7 +180,7 @@ class WorldBackdropPainter extends CustomPainter {
             0,
             _ridgeSurfaceY(0, scroll, size, baseline, ridgeAmplitude, phase),
           );
-    for (var x = 24.0; x < size.width; x += 24) {
+    for (var x = 8.0; x < size.width; x += 8) {
       path.lineTo(
         x,
         _ridgeSurfaceY(x, scroll, size, baseline, ridgeAmplitude, phase),
@@ -219,10 +219,7 @@ class WorldBackdropPainter extends CustomPainter {
     final terrainAmplitude = size.height * 0.22;
     final trackTop = horizon + size.height * 0.16;
 
-    for (var index = -1; index < size.width / spacing + 2; index++) {
-      final x = index * spacing - landmarkOffset;
-      final worldIndex = landmarkStep + index;
-      final variant = (worldIndex % 3 + 3) % 3;
+    double groundYAt(double x) {
       final ridgeY = _ridgeSurfaceY(
         x,
         terrainScroll,
@@ -231,23 +228,31 @@ class WorldBackdropPainter extends CustomPainter {
         terrainAmplitude,
         terrainPhase + 1.1,
       );
-      final baseY = math.min(ridgeY, trackTop).toDouble();
+      return math.min(ridgeY, trackTop).toDouble() + 2;
+    }
+
+    for (var index = -1; index < size.width / spacing + 2; index++) {
+      final x = index * spacing - landmarkOffset;
+      final worldIndex = landmarkStep + index;
+      final variant = (worldIndex % 3 + 3) % 3;
 
       if (worldId == 'world_arctic') {
         final width = 72.0 + variant * 12;
         final height = 58.0 + variant * 9;
+        final peakX = x + width * 0.56;
+        final peakY = groundYAt(peakX) - height;
         final peak =
             Path()
-              ..moveTo(x, baseY)
-              ..lineTo(x + width * 0.56, baseY - height)
-              ..lineTo(x + width, baseY)
+              ..moveTo(x, groundYAt(x))
+              ..lineTo(peakX, peakY)
+              ..lineTo(x + width, groundYAt(x + width))
               ..close();
         canvas.drawPath(peak, Paint()..color = accent.withValues(alpha: 0.3));
         final snowline =
             Path()
-              ..moveTo(x + width * 0.56, baseY - height)
-              ..lineTo(x + width * 0.63, baseY - height * 0.35)
-              ..lineTo(x + width * 0.5, baseY - height * 0.48);
+              ..moveTo(peakX, peakY)
+              ..lineTo(x + width * 0.63, peakY + height * 0.65)
+              ..lineTo(x + width * 0.5, peakY + height * 0.52);
         canvas.drawPath(
           snowline,
           Paint()
@@ -259,14 +264,21 @@ class WorldBackdropPainter extends CustomPainter {
       } else if (worldId == 'world_dusk') {
         final paint = Paint()..color = accent.withValues(alpha: 0.3);
         final buildingHeight = 34.0 + variant * 14;
+        final firstBaseY = groundYAt(x + 23);
+        final secondBaseY = groundYAt(x + 55.5);
         canvas.drawRect(
-          Rect.fromLTWH(x + 10, baseY - buildingHeight, 26, buildingHeight),
+          Rect.fromLTWH(
+            x + 10,
+            firstBaseY - buildingHeight,
+            26,
+            buildingHeight,
+          ),
           paint,
         );
         canvas.drawRect(
           Rect.fromLTWH(
             x + 46,
-            baseY - buildingHeight * 0.76,
+            secondBaseY - buildingHeight * 0.76,
             19,
             buildingHeight * 0.76,
           ),
@@ -276,28 +288,41 @@ class WorldBackdropPainter extends CustomPainter {
             Paint()..color = const Color(0xFFFFC857).withValues(alpha: 0.42);
         for (var row = 0; row < 2; row++) {
           canvas.drawRect(
-            Rect.fromLTWH(x + 16, baseY - buildingHeight + 9 + row * 12, 4, 4),
+            Rect.fromLTWH(
+              x + 16,
+              firstBaseY - buildingHeight + 9 + row * 12,
+              4,
+              4,
+            ),
             windowPaint,
           );
           canvas.drawRect(
-            Rect.fromLTWH(x + 26, baseY - buildingHeight + 9 + row * 12, 4, 4),
+            Rect.fromLTWH(
+              x + 26,
+              firstBaseY - buildingHeight + 9 + row * 12,
+              4,
+              4,
+            ),
             windowPaint,
           );
         }
       } else if (worldId == 'world_inferno') {
         final width = 92.0 + variant * 10;
+        final peakX = x + width * 0.52;
+        final peakBaseY = groundYAt(peakX);
+        final peakY = peakBaseY - 70 - variant * 8;
         final peak =
             Path()
-              ..moveTo(x, baseY)
-              ..lineTo(x + width * 0.52, baseY - 70 - variant * 8)
-              ..lineTo(x + width, baseY)
+              ..moveTo(x, groundYAt(x))
+              ..lineTo(peakX, peakY)
+              ..lineTo(x + width, groundYAt(x + width))
               ..close();
         canvas.drawPath(peak, Paint()..color = accent.withValues(alpha: 0.3));
         final fissure =
             Path()
-              ..moveTo(x + width * 0.52, baseY - 70 - variant * 8)
-              ..lineTo(x + width * 0.49, baseY - 28)
-              ..lineTo(x + width * 0.57, baseY - 14);
+              ..moveTo(peakX, peakY)
+              ..lineTo(x + width * 0.49, peakBaseY - 28)
+              ..lineTo(x + width * 0.57, peakBaseY - 14);
         canvas.drawPath(
           fissure,
           Paint()
@@ -307,13 +332,14 @@ class WorldBackdropPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round,
         );
         canvas.drawCircle(
-          Offset(x + width * 0.52, baseY - 19),
+          Offset(peakX, peakBaseY - 19),
           4,
           Paint()..color = const Color(0xFFFF6B36).withValues(alpha: 0.8),
         );
       } else {
         const centerXOffset = 34.0;
         final treeHeight = 67.0 + variant * 7;
+        final baseY = groundYAt(x + centerXOffset);
         final treeTop = baseY - treeHeight;
         final treePaint = Paint()..color = accent.withValues(alpha: 0.34);
         for (var tier = 0; tier < 3; tier++) {

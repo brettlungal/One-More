@@ -8,6 +8,7 @@ import '../../services/ads_service.dart';
 import '../home/progress_store.dart';
 import 'models/obstacle.dart';
 import 'models/pickup.dart';
+import 'models/run_difficulty.dart';
 import 'widgets/world_backdrop.dart';
 
 enum _GamePhase { ready, running, paused, crashed, finished }
@@ -54,6 +55,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   final List<Obstacle> _obstacles = [];
   final List<Pickup> _pickups = [];
+  final List<_TrailParticle> _trailParticles = [];
   final Random _random = Random();
 
   Duration _lastElapsed = Duration.zero;
@@ -61,6 +63,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   double _spawnAccumulator = 0;
   double _screenWidth = 0;
   double _screenHeight = 0;
+  double _trailEmitAccumulator = 0;
   double _swipeDistance = 0;
   double _playerLift = 0;
   double _playerVelocity = 0;
@@ -94,11 +97,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
   int get _baseRunCoins => 5 + _score ~/ 3 + _pickupCoins;
   int get _coinsEarned => _baseRunCoins * (_doubleRunCoins ? 2 : 1);
-  int get _level => 1 + _score ~/ 10;
+  RunDifficulty get _difficulty =>
+      RunDifficulty(mode: widget.mode, elapsed: _runElapsed);
+  int get _level => _difficulty.level;
   int get _secondsRemaining => max(0, 60 - _runElapsed.ceil());
   bool get _sprintFinished =>
       widget.mode == RunMode.sprint && _runElapsed >= 60;
-  double get _worldScrollSpeed => 255.0 + (_level - 1) * 24;
+  double get _worldScrollSpeed => _difficulty.speed;
   int get _challengeProgress =>
       widget.challenge.progressFor(score: _score, jumps: _jumps);
   bool get _dailyChallengeComplete =>
@@ -207,6 +212,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         _playerLift = 0;
         _playerVelocity = 0;
         _jumpAnticipation = 0;
+        _trailParticles.clear();
+        _trailEmitAccumulator = 0;
         _invulnerabilityTime = 1.2;
         _combo = 0;
         _phase = _GamePhase.running;
@@ -239,8 +246,18 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
     setState(() {
       _runElapsed += dt;
+      final difficulty = _difficulty;
+      final speed = difficulty.speed;
       _perfectFeedbackTime = max(0, _perfectFeedbackTime - dt);
       _invulnerabilityTime = max(0, _invulnerabilityTime - dt);
+
+      for (final particle in _trailParticles) {
+        particle.age += dt;
+        particle.x -= speed * dt;
+      }
+      _trailParticles.removeWhere(
+        (particle) => particle.age >= particle.lifetime,
+      );
 
       if (_jumpAnticipation > 0) {
         _jumpAnticipation = max(0, _jumpAnticipation - dt);
@@ -263,12 +280,34 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       }
       _landingSquashTime = max(0, _landingSquashTime - dt);
 
-      final speed = 255.0 + (_level - 1) * 24;
-      final spawnInterval = max(0.62, 1.35 - (_level - 1) * 0.07);
       _spawnAccumulator += dt;
-      while (_spawnAccumulator >= spawnInterval) {
-        _spawnAccumulator -= spawnInterval;
+      while (_spawnAccumulator >= difficulty.spawnInterval) {
+        _spawnAccumulator -= difficulty.spawnInterval;
         _spawnObstacle();
+      }
+
+      if (_trail.id != 'trail_none' &&
+          (_playerLift > 0 || _playerVelocity > 0)) {
+        _trailEmitAccumulator += dt;
+        while (_trailEmitAccumulator >= 0.035) {
+          _trailEmitAccumulator -= 0.035;
+          final lifetime =
+              _trail.id == 'trail_aurora'
+                  ? 0.52
+                  : _trail.id == 'trail_pixel'
+                  ? 0.42
+                  : 0.34;
+          _trailParticles.add(
+            _TrailParticle(
+              x: playerX + 5,
+              y: floorY - _playerSize / 2 - _playerLift,
+              size: 3 + _random.nextDouble() * 2,
+              lifetime: lifetime,
+            ),
+          );
+        }
+      } else {
+        _trailEmitAccumulator = 0;
       }
 
       for (final obstacle in _obstacles) {
@@ -284,7 +323,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         final overlapsHorizontally =
             obstacle.x < playerX + _playerSize &&
             obstacle.x + obstacle.width > playerX;
-        final obstacleTop = floorY - obstacle.height;
+        final obstacleTop =
+            obstacle.type == ObstacleType.spike && overlapsHorizontally
+                ? _spikeCollisionTop(obstacle, playerX, floorY)
+                : floorY - obstacle.height;
         final overlapsVertically =
             playerBottom > obstacleTop && playerTop < floorY;
         if (overlapsHorizontally && overlapsVertically) {
@@ -355,37 +397,92 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
   void _spawnObstacle() {
     if (_screenWidth <= 0) return;
-    final height = 42 + _random.nextDouble() * 18;
+    final progress = _difficulty.progress;
+    final type = _randomObstacleType(progress);
+    final height = _randomObstacleHeight(type, progress);
     final x = _screenWidth + 24;
-    final width = 26 + _random.nextDouble() * 10;
-    _obstacles.add(Obstacle(x: x, y: 0, height: height, width: width));
+    final width = _randomObstacleWidth(type);
+    _obstacles.add(
+      Obstacle(x: x, y: 0, type: type, height: height, width: width),
+    );
     _spawnCount++;
 
     final floorY = _screenHeight - 102;
     if (_spawnCount % 5 == 0) {
       _pickups.add(
-        Pickup(x: x + width / 2, y: floorY - 103, type: PickupType.shield),
+        Pickup(
+          x: x + width / 2,
+          y: floorY - max(103.0, height + 42),
+          type: PickupType.shield,
+        ),
       );
     } else if (_spawnCount % 3 == 0) {
       _pickups.add(
-        Pickup(x: x + width / 2, y: floorY - 103, type: PickupType.coin),
+        Pickup(
+          x: x + width / 2,
+          y: floorY - max(103.0, height + 42),
+          type: PickupType.coin,
+        ),
       );
     }
 
-    if (_score >= 5 && _random.nextDouble() < 0.24) {
-      final secondHeight = max(
-        38.0,
-        height + (_random.nextDouble() - 0.5) * 18,
-      );
+    if (_score >= 5 && _random.nextDouble() < _difficulty.obstaclePairChance) {
+      final secondType = _randomObstacleType(progress);
+      final secondHeight = _randomObstacleHeight(secondType, progress);
       _obstacles.add(
         Obstacle(
           x: x + width + 60 + _random.nextDouble() * 18,
           y: 0,
+          type: secondType,
           height: secondHeight,
-          width: 26 + _random.nextDouble() * 10,
+          width: _randomObstacleWidth(secondType),
         ),
       );
     }
+  }
+
+  ObstacleType _randomObstacleType(double progress) {
+    final choice = _random.nextDouble();
+    final blockChance = 0.55 - progress * 0.1;
+    if (choice < blockChance) return ObstacleType.block;
+    if (choice < 0.82 - progress * 0.04) return ObstacleType.spike;
+    return ObstacleType.pillar;
+  }
+
+  double _randomObstacleHeight(ObstacleType type, double progress) {
+    final (minimum, maximum) = switch (type) {
+      ObstacleType.block => (38.0, 58.0 + progress * 22),
+      ObstacleType.spike => (42.0, 62.0 + progress * 32),
+      ObstacleType.pillar => (50.0, 72.0 + progress * 40),
+    };
+    return minimum + _random.nextDouble() * (maximum - minimum);
+  }
+
+  double _randomObstacleWidth(ObstacleType type) => switch (type) {
+    ObstacleType.block => 26 + _random.nextDouble() * 16,
+    ObstacleType.spike => 38 + _random.nextDouble() * 14,
+    ObstacleType.pillar => 25 + _random.nextDouble() * 12,
+  };
+
+  double _spikeCollisionTop(Obstacle obstacle, double playerX, double floorY) {
+    final overlapLeft = max(playerX, obstacle.x);
+    final overlapRight = min(
+      playerX + _playerSize,
+      obstacle.x + obstacle.width,
+    );
+    final center = obstacle.x + obstacle.width / 2;
+    final closestX =
+        center < overlapLeft
+            ? overlapLeft
+            : center > overlapRight
+            ? overlapRight
+            : center;
+    final heightAtOverlap =
+        obstacle.height *
+        (1 - (closestX - center).abs() / (obstacle.width / 2))
+            .clamp(0.0, 1.0)
+            .toDouble();
+    return floorY - heightAtOverlap;
   }
 
   void _start() {
@@ -420,7 +517,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     _pendingJumpVelocity =
         _minimumJumpVelocity +
         (_maximumJumpVelocity - _minimumJumpVelocity) * jumpStrength;
-    final speed = 255.0 + (_level - 1) * 24;
+    final speed = _worldScrollSpeed;
     final playerX = _screenWidth * 0.24;
     final upcoming = _obstacles
         .where(
@@ -461,6 +558,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _spawnAccumulator = 0;
       _playerLift = 0;
       _playerVelocity = 0;
+      _trailParticles.clear();
+      _trailEmitAccumulator = 0;
       _pendingJumpVelocity = 0;
       _swipeDistance = 0;
       _jumpAnticipation = 0;
@@ -592,7 +691,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                     left: 20,
                     child: _StatusPill(
                       icon: Icons.bolt_rounded,
-                      label: '${10 - _score % 10} TO LEVEL UP',
+                      label:
+                          '${(_difficulty.progress * 100).round()}% DIFFICULTY',
                       color: skinColor,
                     ),
                   ),
@@ -669,10 +769,6 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                         width: obstacle.width,
                         height: obstacle.height,
                         decoration: BoxDecoration(
-                          color: _obstacleStyle.color,
-                          borderRadius: BorderRadius.circular(
-                            _obstacleStyle.id == 'obstacle_gilded' ? 3 : 9,
-                          ),
                           boxShadow: [
                             BoxShadow(
                               color: _obstacleStyle.color.withValues(
@@ -682,6 +778,14 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                               spreadRadius: 1,
                             ),
                           ],
+                        ),
+                        child: CustomPaint(
+                          key: ValueKey('game-obstacle-${obstacle.type.name}'),
+                          painter: _ObstaclePainter(
+                            type: obstacle.type,
+                            color: _obstacleStyle.color,
+                            cleanEdges: _obstacleStyle.id == 'obstacle_gilded',
+                          ),
                         ),
                       ),
                     ),
@@ -741,25 +845,16 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                         ),
                       ),
                   if (_trail.id != 'trail_none')
-                    for (var index = 0; index < 3; index++)
+                    for (final particle in _trailParticles)
                       Positioned(
-                        left: playerX - (index + 1) * 13,
-                        top: playerTop + 8 + index * 6,
-                        child: Container(
-                          width: 10 - index * 2,
-                          height: 10 - index * 2,
-                          decoration: BoxDecoration(
-                            color: _trail.color.withValues(
-                              alpha: 0.72 - index * 0.18,
-                            ),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: _trail.color.withValues(alpha: 0.35),
-                                blurRadius: 8,
-                              ),
-                            ],
-                          ),
+                        left: particle.x - particle.size * 2,
+                        top: particle.y - particle.size,
+                        child: _JumpTrailParticle(
+                          key: ValueKey('jump-trail-${_trail.id}'),
+                          styleId: _trail.id,
+                          color: _trail.color,
+                          size: particle.size * 2,
+                          opacity: particle.opacity,
                         ),
                       ),
                   Positioned(
@@ -1194,4 +1289,222 @@ class _IconButton extends StatelessWidget {
     ),
     icon: Icon(icon),
   );
+}
+
+class _TrailParticle {
+  _TrailParticle({
+    required this.x,
+    required this.y,
+    required this.size,
+    required this.lifetime,
+  });
+
+  double x;
+  final double y;
+  final double size;
+  final double lifetime;
+  double age = 0;
+
+  double get opacity => (1 - age / lifetime).clamp(0.0, 1.0).toDouble();
+}
+
+class _JumpTrailParticle extends StatelessWidget {
+  const _JumpTrailParticle({
+    super.key,
+    required this.styleId,
+    required this.color,
+    required this.size,
+    required this.opacity,
+  });
+
+  final String styleId;
+  final Color color;
+  final double size;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size.square(size),
+    painter: _JumpTrailPainter(
+      styleId: styleId,
+      color: color,
+      opacity: opacity,
+    ),
+  );
+}
+
+class _JumpTrailPainter extends CustomPainter {
+  const _JumpTrailPainter({
+    required this.styleId,
+    required this.color,
+    required this.opacity,
+  });
+
+  final String styleId;
+  final Color color;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (opacity <= 0) return;
+    final width = size.width;
+    final height = size.height;
+    final centerY = height / 2;
+    final alpha = opacity.clamp(0.0, 1.0).toDouble();
+
+    if (styleId == 'trail_pixel') {
+      final paint = Paint()..color = color.withValues(alpha: 0.9 * alpha);
+      canvas
+        ..drawRect(Rect.fromLTWH(width * 0.12, height * 0.56, 3, 3), paint)
+        ..drawRect(Rect.fromLTWH(width * 0.37, height * 0.27, 4, 4), paint)
+        ..drawRect(Rect.fromLTWH(width * 0.62, height * 0.64, 3, 3), paint)
+        ..drawRect(Rect.fromLTWH(width * 0.76, height * 0.37, 2, 2), paint);
+      return;
+    }
+
+    if (styleId == 'trail_aurora') {
+      for (var band = 0; band < 2; band++) {
+        final y = centerY + (band == 0 ? -1.5 : 2);
+        final ribbon =
+            Path()
+              ..moveTo(0, y + 2)
+              ..quadraticBezierTo(width * 0.35, y - 5, width * 0.64, y)
+              ..quadraticBezierTo(width * 0.82, y + 3, width, y - 1);
+        canvas.drawPath(
+          ribbon,
+          Paint()
+            ..color = color.withValues(alpha: (band == 0 ? 0.42 : 0.72) * alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeCap = StrokeCap.round
+            ..strokeWidth = band == 0 ? 3.2 : 1.6
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+        );
+      }
+      return;
+    }
+
+    if (styleId == 'trail_streakfire' || styleId.startsWith('streak_trail_')) {
+      final flame =
+          Path()
+            ..moveTo(0, centerY + height * 0.28)
+            ..quadraticBezierTo(
+              width * 0.24,
+              centerY - height * 0.12,
+              width * 0.47,
+              centerY - height * 0.5,
+            )
+            ..quadraticBezierTo(
+              width * 0.44,
+              centerY + height * 0.02,
+              width,
+              centerY - height * 0.08,
+            )
+            ..quadraticBezierTo(
+              width * 0.56,
+              centerY + height * 0.43,
+              0,
+              centerY + height * 0.28,
+            )
+            ..close();
+      canvas.drawPath(
+        flame,
+        Paint()..color = color.withValues(alpha: 0.82 * alpha),
+      );
+      return;
+    }
+
+    final glow =
+        Paint()
+          ..color = color.withValues(alpha: 0.32 * alpha)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = height * 0.52
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
+    final streak =
+        Paint()
+          ..color = color.withValues(alpha: 0.92 * alpha)
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = height * 0.25;
+    canvas
+      ..drawLine(
+        Offset(0, centerY + height * 0.18),
+        Offset(width, centerY - height * 0.12),
+        glow,
+      )
+      ..drawLine(
+        Offset(0, centerY + height * 0.18),
+        Offset(width, centerY - height * 0.12),
+        streak,
+      )
+      ..drawCircle(
+        Offset(width * 0.8, centerY - height * 0.06),
+        height * 0.16,
+        Paint()..color = Colors.white.withValues(alpha: alpha),
+      );
+  }
+
+  @override
+  bool shouldRepaint(covariant _JumpTrailPainter oldDelegate) =>
+      styleId != oldDelegate.styleId ||
+      color != oldDelegate.color ||
+      opacity != oldDelegate.opacity;
+}
+
+class _ObstaclePainter extends CustomPainter {
+  const _ObstaclePainter({
+    required this.type,
+    required this.color,
+    required this.cleanEdges,
+  });
+
+  final ObstacleType type;
+  final Color color;
+  final bool cleanEdges;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    switch (type) {
+      case ObstacleType.block:
+        final radius = cleanEdges ? 3.0 : 9.0;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+          paint,
+        );
+      case ObstacleType.spike:
+        final spike =
+            Path()
+              ..moveTo(0, size.height)
+              ..lineTo(size.width / 2, 0)
+              ..lineTo(size.width, size.height)
+              ..close();
+        canvas.drawPath(spike, paint);
+        canvas.drawLine(
+          Offset(size.width / 2, size.height * 0.22),
+          Offset(size.width / 2, size.height * 0.72),
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.24)
+            ..strokeWidth = 2,
+        );
+      case ObstacleType.pillar:
+        final radius = cleanEdges ? 3.0 : 8.0;
+        canvas.drawRRect(
+          RRect.fromRectAndCorners(
+            Offset.zero & size,
+            topLeft: Radius.circular(radius),
+            topRight: Radius.circular(radius),
+          ),
+          paint,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(0, size.height * 0.12, size.width, 3),
+          Paint()..color = Colors.white.withValues(alpha: 0.24),
+        );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ObstaclePainter oldDelegate) =>
+      type != oldDelegate.type ||
+      color != oldDelegate.color ||
+      cleanEdges != oldDelegate.cleanEdges;
 }

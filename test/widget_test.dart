@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_more/main.dart';
+import 'package:one_more/ui/game/game.dart';
 import 'package:one_more/ui/game/widgets/world_backdrop.dart';
 import 'package:one_more/ui/home/home.dart';
 import 'package:one_more/ui/home/progress_store.dart';
@@ -248,6 +249,39 @@ void main() {
     final longJumpHeight = await _measureJumpHeight(tester, 120);
 
     expect(longJumpHeight, greaterThan(shortJumpHeight + 40));
+  });
+
+  testWidgets('equipped jump trail emits its selected visual style', (
+    tester,
+  ) async {
+    final progress = await ProgressStore.buyOrEquipCosmetic(
+      const PlayerProgress(coins: 65),
+      'trail_pixel',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Game(
+          progress: progress,
+          challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+          contract: RunContract.all.first,
+          mode: RunMode.endless,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('START RUN'));
+    await tester.pump();
+    await tester.timedDragFrom(
+      const Offset(400, 350),
+      const Offset(0, -120),
+      const Duration(milliseconds: 100),
+    );
+    for (var frame = 0; frame < 18; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(find.byKey(const ValueKey('jump-trail-trail_pixel')), findsWidgets);
+    expect(find.byKey(const ValueKey('jump-trail-trail_comet')), findsNothing);
   });
 
   testWidgets('player squashes for takeoff and stretches in the air', (

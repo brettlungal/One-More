@@ -11,15 +11,17 @@ best.
 - Jumps have a short crouch, smooth rise and fall, and a squash on landing;
   the player stretches on takeoff and while moving through the air.
 - Pick **Endless** to chase your record or **60-second Sprint** for a timed
-  score attack.
+  score attack. Endless difficulty ramps steadily over time; Sprint starts
+  faster and ramps more quickly to keep the short run intense.
 - Choose a run contract before each run: land five perfectly timed jumps or
   risk a jump to grab a shield. Completing it earns bonus coins.
 - Time jumps as an obstacle approaches to earn **Perfect** jumps. Chain perfect
   clears to build a combo and boost your score; missing the timing breaks the
   chain. Haptics and on-screen feedback call out clean timing and combo steps.
-- Later runs introduce close obstacle pairs. Coins and shield power-ups hover
-  directly over obstacles, so reaching them requires a risky jump. Coins add to
-  your run payout; a shield can absorb one collision.
+- Blocks, spikes, and pillars vary in shape and height. Obstacles get taller
+  and arrive closer together as a run progresses; later runs also introduce
+  close pairs. Coins and shields hover over obstacles, so reaching them takes a
+  well-judged jump.
 - Each world has its own moving scenery and atmosphere, with distant terrain,
   sky details, and a scrolling speed track.
 - After a run, players can optionally watch a rewarded ad to double only the
@@ -39,7 +41,8 @@ best.
   continue after that with increasing coin bonuses; rare generated trail
   cosmetics arrive every 50 days, with bigger looks at 50- and 100-day marks.
 - Earn achievement bonuses for milestones, then spend coins in **Make it
-  yours** on player colors, trails, jump effects, obstacle styles, and worlds.
+  yours** on player colors, animated jump trails, jump effects, obstacle styles,
+  and worlds.
 - Your coins, personal best, achievements, cosmetics, and streak are saved on
   your device.
 
