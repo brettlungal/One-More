@@ -10,7 +10,10 @@ class AdsService {
 
   static const _androidRewardedUnitId = String.fromEnvironment(
     'ADMOB_REWARDED_ANDROID',
-    defaultValue: 'ca-app-pub-3940256099942544/5224354917',
+    defaultValue:
+        kReleaseMode
+            ? 'ca-app-pub-9822768977641107/1619557513'
+            : 'ca-app-pub-3940256099942544/5224354917',
   );
   static const _iosRewardedUnitId = String.fromEnvironment(
     'ADMOB_REWARDED_IOS',
@@ -18,7 +21,10 @@ class AdsService {
   );
   static const _androidInterstitialUnitId = String.fromEnvironment(
     'ADMOB_INTERSTITIAL_ANDROID',
-    defaultValue: 'ca-app-pub-3940256099942544/1033173712',
+    defaultValue:
+        kReleaseMode
+            ? 'ca-app-pub-9822768977641107/8723574809'
+            : 'ca-app-pub-3940256099942544/1033173712',
   );
   static const _iosInterstitialUnitId = String.fromEnvironment(
     'ADMOB_INTERSTITIAL_IOS',

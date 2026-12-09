@@ -56,6 +56,7 @@ android {
 
     defaultConfig {
         applicationId = "com.lungallabs.onemore"
+        manifestPlaceholders["admobApplicationId"] = "ca-app-pub-3940256099942544~3347511713"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 24
@@ -79,6 +80,7 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+            manifestPlaceholders["admobApplicationId"] = "ca-app-pub-9822768977641107~5005810741"
         }
     }
 }

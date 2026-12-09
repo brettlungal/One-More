@@ -58,20 +58,21 @@ distance record.
 
 The app integrates Google Mobile Ads rewarded video and interstitial ads on
 Android and iOS, with Google's User Messaging Platform consent flow.
-Development builds use Google's official test app IDs and ad-unit IDs; these
-do not generate revenue.
+Android release builds use the production app ID and rewarded and interstitial
+ad-unit IDs. Android debug and profile builds use Google's test IDs, which do
+not generate revenue. iOS still uses Google's test IDs in all builds unless
+its production IDs are configured.
 
 Before publishing:
 
-1. Create an AdMob app and rewarded and interstitial ad units for each store
-   platform.
+1. For iOS, create an AdMob app and rewarded and interstitial ad units before
+   publishing.
    The Android application ID and iOS bundle ID are both
    `com.lungallabs.onemore`. This is not an AdMob App ID: AdMob App IDs have
    Google's `ca-app-pub-...~...` format and must be copied from your AdMob
    account.
-2. Replace the sample `APPLICATION_ID` in
-   `android/app/src/main/AndroidManifest.xml` and `GADApplicationIdentifier`
-   in `ios/Runner/Info.plist` with your production AdMob app IDs.
+2. Replace the sample `GADApplicationIdentifier` in `ios/Runner/Info.plist`
+   with the production iOS AdMob app ID.
 3. Configure Android release signing before uploading to Google Play. If this
    app already has an upload key registered in Play Console, keep using that
    key. Otherwise, generate a new upload key and register it with Play Console:
@@ -90,20 +91,18 @@ Before publishing:
    ```
 
    The bundle is at `build\app\outputs\bundle\release\app-release.aab`.
-4. Build with your production rewarded-ad unit IDs:
+4. Android release builds use the configured production ad-unit IDs by
+   default. For iOS, supply both production ad-unit IDs when building:
 
    ```sh
-   flutter build appbundle \
-     --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-.../... \
-     --dart-define=ADMOB_REWARDED_IOS=ca-app-pub-.../... \
-     --dart-define=ADMOB_INTERSTITIAL_ANDROID=ca-app-pub-.../... \
-     --dart-define=ADMOB_INTERSTITIAL_IOS=ca-app-pub-.../...
    flutter build ipa \
-     --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-.../... \
      --dart-define=ADMOB_REWARDED_IOS=ca-app-pub-.../... \
-     --dart-define=ADMOB_INTERSTITIAL_ANDROID=ca-app-pub-.../... \
      --dart-define=ADMOB_INTERSTITIAL_IOS=ca-app-pub-.../...
    ```
+
+   The `ADMOB_REWARDED_ANDROID` and `ADMOB_INTERSTITIAL_ANDROID` build
+   definitions can override the Android defaults, including in debug and
+   profile builds; use test IDs when testing.
 
 5. Configure the required consent messages in AdMob Privacy & messaging and
    provide a privacy-options entry point if UMP requires one (the app shows it
@@ -111,6 +110,9 @@ Before publishing:
 6. Publish a privacy policy and accurately complete Apple App Privacy and
    Google Play Data safety disclosures for the ad SDK's data practices. Review
    your target regions, audience settings, and store policies before release.
+7. Link the app to its public store listing in AdMob, set up and verify
+   `app-ads.txt` on the developer website, and complete AdMob's app readiness
+   review.
 
 Keep the sample test IDs in development and test builds. Never click live ads
 yourself; use Google's test ads while validating the integration.
