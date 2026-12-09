@@ -26,18 +26,14 @@ class _HomeState extends State<Home> {
   Future<void> _play(
     PlayerProgress progress,
     DailyChallenge challenge,
-    RunSetup setup,
+    RunMode mode,
   ) async {
     final result = await Navigator.of(context).push<RunResult>(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
         pageBuilder:
-            (context, animation, secondaryAnimation) => Game(
-              progress: progress,
-              challenge: challenge,
-              contract: setup.contract,
-              mode: setup.mode,
-            ),
+            (context, animation, secondaryAnimation) =>
+                Game(progress: progress, challenge: challenge, mode: mode),
         transitionsBuilder:
             (context, animation, secondaryAnimation, child) =>
                 FadeTransition(opacity: animation, child: child),
@@ -52,11 +48,8 @@ class _HomeState extends State<Home> {
         result.score,
         distanceMeters: result.distanceMeters,
         jumps: result.jumps,
-        perfectJumps: result.perfectJumps,
-        powerupsCollected: result.powerupsCollected,
         pickupCoins: result.pickupCoins,
         doubleRunCoins: result.doubleRunCoins,
-        contract: result.contract,
         challenge: challenge,
       );
       if (mounted) {
@@ -94,8 +87,6 @@ class _HomeState extends State<Home> {
           );
           final notices = [
             'Achievement unlocked: $titles (+$achievementCoins coins)',
-            if (outcome.contractCompleted)
-              '${result.contract.title} complete (+${result.contract.reward} coins)',
             if (result.pickupCoins > 0)
               'Pickups collected (+${result.pickupCoins} coins)',
             if (milestone != null)
@@ -109,18 +100,10 @@ class _HomeState extends State<Home> {
               backgroundColor: const Color(0xFF315C55),
             ),
           );
-        } else if (outcome.contractCompleted || result.pickupCoins > 0) {
+        } else if (result.pickupCoins > 0) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                [
-                  if (outcome.contractCompleted)
-                    '${result.contract.title} complete '
-                        '(+${result.contract.reward} coins)',
-                  if (result.pickupCoins > 0)
-                    'Pickups collected (+${result.pickupCoins} coins)',
-                ].join(' · '),
-              ),
+              content: Text('Pickups collected (+${result.pickupCoins} coins)'),
               backgroundColor: const Color(0xFF315C55),
             ),
           );
@@ -158,19 +141,19 @@ class _HomeState extends State<Home> {
         ),
   );
 
-  Future<void> _chooseContractAndPlay(
+  Future<void> _chooseModeAndPlay(
     PlayerProgress progress,
     DailyChallenge challenge,
   ) async {
-    final setup = await showModalBottomSheet<RunSetup>(
+    final mode = await showModalBottomSheet<RunMode>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => const _RunContractSheet(),
+      builder: (context) => const _RunModeSheet(),
     );
-    if (!mounted || setup == null) return;
-    await _play(progress, challenge, setup);
+    if (!mounted || mode == null) return;
+    await _play(progress, challenge, mode);
   }
 
   Future<void> _openShop(PlayerProgress progress) async {
@@ -281,6 +264,9 @@ class _HomeState extends State<Home> {
                           isAnimating: true,
                           color: progress.equippedSkin.color,
                           size: compact ? 104 : 132,
+                          trail: CosmeticItem.byId(progress.equippedTrailId),
+                          effect: CosmeticItem.byId(progress.equippedEffectId),
+                          hat: CosmeticItem.byId(progress.equippedHatId),
                         ),
                         SizedBox(height: compact ? 4 : 8),
                         _RecordCard(
@@ -307,7 +293,7 @@ class _HomeState extends State<Home> {
                         SizedBox(height: compact ? 8 : 12),
                         FilledButton(
                           onPressed:
-                              () => _chooseContractAndPlay(progress, challenge),
+                              () => _chooseModeAndPlay(progress, challenge),
                           style: FilledButton.styleFrom(
                             backgroundColor: TrackStyle.coral,
                             foregroundColor: TrackStyle.ink,
@@ -646,15 +632,8 @@ class _DailyChallengeCard extends StatelessWidget {
   );
 }
 
-class _RunContractSheet extends StatefulWidget {
-  const _RunContractSheet();
-
-  @override
-  State<_RunContractSheet> createState() => _RunContractSheetState();
-}
-
-class _RunContractSheetState extends State<_RunContractSheet> {
-  RunMode _mode = RunMode.endless;
+class _RunModeSheet extends StatelessWidget {
+  const _RunModeSheet();
 
   @override
   Widget build(BuildContext context) => Container(
@@ -677,13 +656,13 @@ class _RunContractSheetState extends State<_RunContractSheet> {
           ),
           const SizedBox(height: 18),
           const Text(
-            'CHOOSE YOUR RUN',
+            'CHOOSE YOUR MODE',
             textAlign: TextAlign.center,
             style: TrackStyle.display,
           ),
           const SizedBox(height: 6),
           const Text(
-            'Pick a mode, then take on a bonus objective.',
+            'Two ways to chase your next best run.',
             textAlign: TextAlign.center,
             style: TextStyle(color: TrackStyle.muted, fontSize: 12),
           ),
@@ -693,106 +672,28 @@ class _RunContractSheetState extends State<_RunContractSheet> {
               Expanded(
                 child: _RunModeTile(
                   mode: RunMode.endless,
-                  isSelected: _mode == RunMode.endless,
-                  onPressed: () => setState(() => _mode = RunMode.endless),
+                  onPressed: () => Navigator.of(context).pop(RunMode.endless),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _RunModeTile(
                   mode: RunMode.sprint,
-                  isSelected: _mode == RunMode.sprint,
-                  onPressed: () => setState(() => _mode = RunMode.sprint),
+                  onPressed: () => Navigator.of(context).pop(RunMode.sprint),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          for (final contract in RunContract.all)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: _RunContractTile(contract: contract, mode: _mode),
-            ),
         ],
       ),
     ),
   );
 }
 
-class _RunContractTile extends StatelessWidget {
-  const _RunContractTile({required this.contract, required this.mode});
-
-  final RunContract contract;
-  final RunMode mode;
-
-  @override
-  Widget build(BuildContext context) {
-    final isPrecision = contract.goal == RunContractGoal.perfectJumps;
-    final accent = isPrecision ? TrackStyle.amber : TrackStyle.cyan;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: ValueKey('contract-${contract.id}'),
-        onTap:
-            () => Navigator.of(
-              context,
-            ).pop(RunSetup(mode: mode, contract: contract)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Row(
-            children: [
-              Icon(
-                isPrecision
-                    ? Icons.center_focus_strong_rounded
-                    : Icons.shield_rounded,
-                color: accent,
-                size: 25,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      contract.title.toUpperCase(),
-                      style: TrackStyle.label.copyWith(
-                        color: TrackStyle.chalk,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      contract.description,
-                      style: const TextStyle(
-                        color: TrackStyle.muted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '+${contract.reward} COINS',
-                style: TrackStyle.metric.copyWith(color: accent, fontSize: 11),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _RunModeTile extends StatelessWidget {
-  const _RunModeTile({
-    required this.mode,
-    required this.isSelected,
-    required this.onPressed,
-  });
+  const _RunModeTile({required this.mode, required this.onPressed});
 
   final RunMode mode;
-  final bool isSelected;
   final VoidCallback onPressed;
 
   @override
@@ -807,12 +708,7 @@ class _RunModeTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
           decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: isSelected ? accent : TrackStyle.rule,
-                width: isSelected ? 2 : 1,
-              ),
-            ),
+            border: Border(bottom: BorderSide(color: accent, width: 2)),
           ),
           child: Column(
             children: [
@@ -825,7 +721,7 @@ class _RunModeTile extends StatelessWidget {
               Text(
                 isSprint ? '60-SECOND SPRINT' : 'ENDLESS',
                 style: TextStyle(
-                  color: isSelected ? accent : TrackStyle.chalk,
+                  color: accent,
                   fontFamily: 'BarlowCondensed',
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -1673,7 +1569,14 @@ class _SkinShopState extends State<_SkinShop> {
   );
 }
 
-const _shopCategories = ['PLAYER', 'TRAILS', 'JUMP FX', 'BLOCKS', 'WORLDS'];
+const _shopCategories = [
+  'PLAYER',
+  'TRAILS',
+  'JUMP FX',
+  'BLOCKS',
+  'WORLDS',
+  'HATS',
+];
 
 class _ShopItemTile extends StatelessWidget {
   const _ShopItemTile({

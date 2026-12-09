@@ -11,30 +11,36 @@ distance record.
 - Jumps have a short crouch, smooth rise and fall, and a squash on landing;
   the player stretches on takeoff and while moving through the air.
 - Pick **Endless** to chase your distance record or **60-second Sprint** for a
-  timed run. Difficulty increases over time with faster obstacles, tighter
-  spawn intervals, and more multi-obstacle patterns.
-- Choose a run contract before each run: land five perfectly timed jumps or
-  risk a jump to grab a power-up. Completing it earns bonus coins.
+  timed run. Difficulty increases over time, but obstacles stay individually
+  spaced far enough apart for a full jump and recovery.
 - Time jumps as an obstacle approaches to earn **Perfect** jumps. Chain perfect
   clears to build a combo and boost your score; missing the timing breaks the
   chain. Haptics and on-screen feedback call out clean timing and combo steps.
-- Blocks, spikes, and pillars vary in shape and height. Obstacles get taller
-  and arrive closer together as a run progresses, with pairs and occasional
-  triples. A downward swipe uses a collected ground-slam charge to descend
-  quickly: landing on a block destroys it for a reward and a small rebound,
-  while slamming a spike ends the run. Coin trails mark risky jump routes;
-  later difficulty adds more valuable bonus coins.
+- Blocks, spikes, and pillars vary in shape and height. A downward swipe uses
+  a collected ground-slam charge to descend quickly: landing on a block
+  destroys it for a reward and a small rebound, while slamming a spike ends the
+  run. Shields absorb a collision, and a mushroom grants five seconds of
+  invulnerability. Coin trails mark jump routes; later difficulty adds more
+  valuable bonus coins.
+- The live run-coin counter combines distance earnings and collected coins, so
+  players can see a second measure of progress before the run ends.
+- Coin pickups ding, while jumps, landings, and slams have distinct effects.
+  An original looping synth soundtrack adds an arcade-like, Tron-inspired
+  pulse, and can be paused with the run.
+- Equipped jump effects burst from the launch point and leave a brief mark on
+  the ground. Jump trails follow the airborne player, letting effect and trail
+  colors combine into a more cohesive cosmetic look.
 - Each world has its own moving scenery and atmosphere, with distant terrain,
   sky details, and a scrolling speed track.
 - After a run, players can optionally watch a rewarded ad to double only the
-  run's earned coins. Daily, streak, achievement, and contract rewards are not
-  multiplied. After every third saved run, an interstitial may appear while
+  run's earned coins. Daily, streak, and achievement rewards are not multiplied.
+  After every third saved run, an interstitial may appear while
   returning to the home screen. After a collision, one optional rewarded revive
   is available per run. Ads are never shown during active gameplay.
 - Pause whenever you need a break.
 - Collect distance-based rewards after a run: every 30 meters earns a coin.
-  Coin trails, bonus coins, destroyed blocks, and completed run contracts add
-  extra coins, so surviving longer out-earns repeated short restarts.
+  Coin trails, bonus coins, and destroyed blocks add extra coins, so surviving
+  longer out-earns repeated short restarts.
 - Complete the daily challenge to protect your streak for the day. Consecutive
   daily completions build a streak; missing a day resets the current streak,
   while your longest streak is kept. Completing a daily challenge celebrates
@@ -44,7 +50,7 @@ distance record.
   cosmetics arrive every 50 days, with bigger looks at 50- and 100-day marks.
 - Earn achievement bonuses for milestones, then spend coins in **Make it
   yours** on player colors, animated jump trails, jump effects, obstacle styles,
-  and worlds.
+  worlds, and playful hats, including an animated propeller cap.
 - Your coins, personal best, achievements, cosmetics, and streak are saved on
   your device.
 

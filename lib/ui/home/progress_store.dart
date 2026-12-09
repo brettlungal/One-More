@@ -38,7 +38,7 @@ class PlayerSkin {
   static PlayerSkin byId(String id) => all.firstWhere((skin) => skin.id == id);
 }
 
-enum CosmeticCategory { trail, effect, obstacle, world }
+enum CosmeticCategory { trail, effect, obstacle, world, hat }
 
 class CosmeticItem {
   const CosmeticItem({
@@ -62,6 +62,51 @@ class CosmeticItem {
   final int streakDays;
 
   static const all = [
+    CosmeticItem(
+      id: 'hat_none',
+      name: 'No Hat',
+      description: 'Let your ball breathe.',
+      category: CosmeticCategory.hat,
+      color: Color(0xFF9BA7C0),
+      icon: Icons.circle_outlined,
+      price: 0,
+    ),
+    CosmeticItem(
+      id: 'hat_party',
+      name: 'Party Cone',
+      description: 'A tiny hat for a big finish.',
+      category: CosmeticCategory.hat,
+      color: Color(0xFFFF8EC7),
+      icon: Icons.celebration_rounded,
+      price: 120,
+    ),
+    CosmeticItem(
+      id: 'hat_propeller',
+      name: 'Propeller Cap',
+      description: 'The rotor spins while you run.',
+      category: CosmeticCategory.hat,
+      color: Color(0xFF61DDF5),
+      icon: Icons.toys_rounded,
+      price: 190,
+    ),
+    CosmeticItem(
+      id: 'hat_crown',
+      name: 'Tiny Crown',
+      description: 'Royal headwear for every close call.',
+      category: CosmeticCategory.hat,
+      color: Color(0xFFFFC857),
+      icon: Icons.workspace_premium_rounded,
+      price: 260,
+    ),
+    CosmeticItem(
+      id: 'hat_mushroom',
+      name: 'Mushroom Cap',
+      description: 'A little fungi for your fun run.',
+      category: CosmeticCategory.hat,
+      color: Color(0xFF68E0B2),
+      icon: Icons.eco_rounded,
+      price: 300,
+    ),
     CosmeticItem(
       id: 'trail_none',
       name: 'Clean',
@@ -88,6 +133,15 @@ class CosmeticItem {
       color: Color(0xFFFFC857),
       icon: Icons.grid_4x4_rounded,
       price: 200,
+    ),
+    CosmeticItem(
+      id: 'trail_bloom',
+      name: 'Bloom',
+      description: 'Flowers bloom at your jump and trail behind you.',
+      category: CosmeticCategory.trail,
+      color: Color(0xFFFF8EC7),
+      icon: Icons.local_florist_rounded,
+      price: 260,
     ),
     CosmeticItem(
       id: 'trail_aurora',
@@ -422,59 +476,7 @@ class DailyChallenge {
   ];
 }
 
-enum RunContractGoal { perfectJumps, powerups }
-
 enum RunMode { endless, sprint }
-
-class RunSetup {
-  const RunSetup({required this.mode, required this.contract});
-
-  final RunMode mode;
-  final RunContract contract;
-}
-
-class RunContract {
-  const RunContract({
-    required this.id,
-    required this.title,
-    required this.description,
-    required this.goal,
-    required this.target,
-    required this.reward,
-  });
-
-  final String id;
-  final String title;
-  final String description;
-  final RunContractGoal goal;
-  final int target;
-  final int reward;
-
-  int progressFor({required int perfectJumps, required int powerups}) =>
-      goal == RunContractGoal.perfectJumps ? perfectJumps : powerups;
-
-  bool isComplete({required int perfectJumps, required int powerups}) =>
-      progressFor(perfectJumps: perfectJumps, powerups: powerups) >= target;
-
-  static const all = [
-    RunContract(
-      id: 'precision',
-      title: 'Precision',
-      description: 'Land 5 perfect jumps in one run.',
-      goal: RunContractGoal.perfectJumps,
-      target: 5,
-      reward: 40,
-    ),
-    RunContract(
-      id: 'power_grab',
-      title: 'Power Grab',
-      description: 'Risk a jump to collect 1 power-up.',
-      goal: RunContractGoal.powerups,
-      target: 1,
-      reward: 35,
-    ),
-  ];
-}
 
 class PlayerProgress {
   const PlayerProgress({
@@ -487,11 +489,13 @@ class PlayerProgress {
     this.equippedEffectId = 'effect_spark',
     this.equippedObstacleId = 'obstacle_classic',
     this.equippedWorldId = 'world_midnight',
+    this.equippedHatId = 'hat_none',
     this.unlockedCosmeticIds = const [
       'trail_none',
       'effect_spark',
       'obstacle_classic',
       'world_midnight',
+      'hat_none',
     ],
     this.totalRuns = 0,
     this.totalJumps = 0,
@@ -511,6 +515,7 @@ class PlayerProgress {
   final String equippedEffectId;
   final String equippedObstacleId;
   final String equippedWorldId;
+  final String equippedHatId;
   final List<String> unlockedCosmeticIds;
   final int totalRuns;
   final int totalJumps;
@@ -538,6 +543,7 @@ class PlayerProgress {
     CosmeticCategory.effect => equippedEffectId,
     CosmeticCategory.obstacle => equippedObstacleId,
     CosmeticCategory.world => equippedWorldId,
+    CosmeticCategory.hat => equippedHatId,
   };
 
   Map<String, Object?> toJson() => {
@@ -550,6 +556,7 @@ class PlayerProgress {
     'equippedEffectId': equippedEffectId,
     'equippedObstacleId': equippedObstacleId,
     'equippedWorldId': equippedWorldId,
+    'equippedHatId': equippedHatId,
     'unlockedCosmeticIds': unlockedCosmeticIds,
     'totalRuns': totalRuns,
     'totalJumps': totalJumps,
@@ -578,15 +585,15 @@ class PlayerProgress {
     }
 
     final unlockedSkins = unlockedSkinIds.cast<String>();
-    final unlockedCosmetics = ProgressStore._readStringList(
-      json['unlockedCosmeticIds'],
-      const [
+    final unlockedCosmetics = {
+      ...ProgressStore._readStringList(json['unlockedCosmeticIds'], const [
         'trail_none',
         'effect_spark',
         'obstacle_classic',
         'world_midnight',
-      ],
-    );
+      ]),
+      'hat_none',
+    }.toList(growable: false);
     final equipped = {
       CosmeticCategory.trail: ProgressStore._readString(
         json['equippedTrailId'],
@@ -603,6 +610,10 @@ class PlayerProgress {
       CosmeticCategory.world: ProgressStore._readString(
         json['equippedWorldId'],
         'world_midnight',
+      ),
+      CosmeticCategory.hat: ProgressStore._readString(
+        json['equippedHatId'],
+        'hat_none',
       ),
     };
     final totalRuns = ProgressStore._readNonNegativeInt(json['totalRuns'], 0);
@@ -663,6 +674,7 @@ class PlayerProgress {
       equippedEffectId: equipped[CosmeticCategory.effect]!,
       equippedObstacleId: equipped[CosmeticCategory.obstacle]!,
       equippedWorldId: equipped[CosmeticCategory.world]!,
+      equippedHatId: equipped[CosmeticCategory.hat]!,
       unlockedCosmeticIds: List.unmodifiable(unlockedCosmetics),
       totalRuns: totalRuns,
       totalJumps: totalJumps,
@@ -687,6 +699,7 @@ class PlayerProgress {
           equippedEffectId == other.equippedEffectId &&
           equippedObstacleId == other.equippedObstacleId &&
           equippedWorldId == other.equippedWorldId &&
+          equippedHatId == other.equippedHatId &&
           listEquals(unlockedCosmeticIds, other.unlockedCosmeticIds) &&
           totalRuns == other.totalRuns &&
           totalJumps == other.totalJumps &&
@@ -707,6 +720,7 @@ class PlayerProgress {
     equippedEffectId,
     equippedObstacleId,
     equippedWorldId,
+    equippedHatId,
     Object.hashAll(unlockedCosmeticIds),
     totalRuns,
     totalJumps,
@@ -725,7 +739,6 @@ class RunProgressResult {
     required this.dailyChallengeCompleted,
     required this.coinsEarned,
     required this.streakMilestone,
-    required this.contractCompleted,
   });
 
   final PlayerProgress progress;
@@ -733,7 +746,6 @@ class RunProgressResult {
   final bool dailyChallengeCompleted;
   final int coinsEarned;
   final int? streakMilestone;
-  final bool contractCompleted;
 }
 
 class ProgressStore {
@@ -802,11 +814,8 @@ class ProgressStore {
     int score, {
     int distanceMeters = 0,
     int jumps = 0,
-    int perfectJumps = 0,
-    int powerupsCollected = 0,
     int pickupCoins = 0,
     bool doubleRunCoins = false,
-    RunContract? contract,
     required DailyChallenge challenge,
   }) async {
     if (score < 0) throw ArgumentError.value(score, 'score');
@@ -814,15 +823,7 @@ class ProgressStore {
       throw ArgumentError.value(distanceMeters, 'distanceMeters');
     }
     if (jumps < 0) throw ArgumentError.value(jumps, 'jumps');
-    if (perfectJumps < 0) {
-      throw ArgumentError.value(perfectJumps, 'perfectJumps');
-    }
-    if (powerupsCollected < 0) {
-      throw ArgumentError.value(powerupsCollected, 'powerupsCollected');
-    }
     if (pickupCoins < 0) throw ArgumentError.value(pickupCoins, 'pickupCoins');
-    final selectedContract = contract ?? RunContract.all.first;
-
     final earnedAchievements = Achievement.all
         .where(
           (achievement) =>
@@ -854,11 +855,6 @@ class ProgressStore {
             : null;
     final baseCoins = distanceMeters ~/ 30;
     final runCoins = (baseCoins + pickupCoins) * (doubleRunCoins ? 2 : 1);
-    final contractCompleted = selectedContract.isComplete(
-      perfectJumps: perfectJumps,
-      powerups: powerupsCollected,
-    );
-    final contractCoins = contractCompleted ? selectedContract.reward : 0;
     final achievementCoins = earnedAchievements.fold<int>(
       0,
       (total, achievement) => total + achievement.reward,
@@ -886,8 +882,7 @@ class ProgressStore {
           runCoins +
           achievementCoins +
           dailyCoins +
-          streakCoins +
-          contractCoins,
+          streakCoins,
       bestScore: score > progress.bestScore ? score : progress.bestScore,
       bestDistanceMeters:
           distanceMeters > progress.bestDistanceMeters
@@ -899,6 +894,7 @@ class ProgressStore {
       equippedEffectId: progress.equippedEffectId,
       equippedObstacleId: progress.equippedObstacleId,
       equippedWorldId: progress.equippedWorldId,
+      equippedHatId: progress.equippedHatId,
       unlockedCosmeticIds: unlockedCosmetics,
       totalRuns: progress.totalRuns + 1,
       totalJumps: progress.totalJumps + jumps,
@@ -924,14 +920,8 @@ class ProgressStore {
       progress: updated,
       earnedAchievements: earnedAchievements,
       dailyChallengeCompleted: completedDaily,
-      coinsEarned:
-          runCoins +
-          achievementCoins +
-          dailyCoins +
-          streakCoins +
-          contractCoins,
+      coinsEarned: runCoins + achievementCoins + dailyCoins + streakCoins,
       streakMilestone: streakMilestone,
-      contractCompleted: contractCompleted,
     );
   }
 
@@ -991,6 +981,7 @@ class ProgressStore {
       equippedEffectId: progress.equippedEffectId,
       equippedObstacleId: progress.equippedObstacleId,
       equippedWorldId: progress.equippedWorldId,
+      equippedHatId: progress.equippedHatId,
       unlockedCosmeticIds: progress.unlockedCosmeticIds,
       totalRuns: progress.totalRuns,
       totalJumps: progress.totalJumps,
@@ -1026,6 +1017,7 @@ class ProgressStore {
       CosmeticCategory.effect: progress.equippedEffectId,
       CosmeticCategory.obstacle: progress.equippedObstacleId,
       CosmeticCategory.world: progress.equippedWorldId,
+      CosmeticCategory.hat: progress.equippedHatId,
     }..[cosmetic.category] = cosmetic.id;
     final updated = PlayerProgress(
       coins: unlocked ? progress.coins : progress.coins - cosmetic.price,
@@ -1036,6 +1028,7 @@ class ProgressStore {
       equippedEffectId: equipped[CosmeticCategory.effect]!,
       equippedObstacleId: equipped[CosmeticCategory.obstacle]!,
       equippedWorldId: equipped[CosmeticCategory.world]!,
+      equippedHatId: equipped[CosmeticCategory.hat]!,
       unlockedCosmeticIds:
           unlocked
               ? progress.unlockedCosmeticIds

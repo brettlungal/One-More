@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_more/main.dart';
 import 'package:one_more/ui/game/game.dart';
+import 'package:one_more/ui/game/widgets/player_character.dart';
 import 'package:one_more/ui/game/widgets/world_backdrop.dart';
 import 'package:one_more/ui/home/home.dart';
 import 'package:one_more/ui/home/progress_store.dart';
@@ -21,6 +22,94 @@ void main() {
     expect(find.byKey(const ValueKey('home-streak-card')), findsOneWidget);
     expect(find.text('DAY STREAK'), findsOneWidget);
     expect(find.byIcon(Icons.monetization_on_rounded).first, findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-pulse-ring')), findsNWidgets(2));
+  });
+
+  testWidgets('launch splash fills the screen before opening home', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MyApp(showLaunchSplash: true));
+    await tester.pump();
+
+    final splash = find.byKey(const ValueKey('launch-cinematic'));
+    expect(splash, findsOneWidget);
+    expect(tester.getRect(splash), const Rect.fromLTWH(0, 0, 390, 844));
+    expect(find.byKey(const ValueKey('launch-banner-art')), findsOneWidget);
+    expect(find.text('ARCADE RUNNER'), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 1250));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(splash, findsNothing);
+    expect(find.text('PLAY'), findsOneWidget);
+  });
+
+  testWidgets('home character previews equipped cosmetics', (tester) async {
+    var progress = const PlayerProgress(coins: 2000);
+    for (final cosmeticId in ['hat_party', 'trail_bloom', 'effect_flower']) {
+      progress = await ProgressStore.buyOrEquipCosmetic(progress, cosmeticId);
+    }
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('menu-character')), findsOneWidget);
+    expect(find.byKey(const ValueKey('menu-hat-hat_party')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('menu-trail-trail_bloom')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('menu-effect-effect_flower')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('menu-pulse-ring')), findsNothing);
+    final character = tester.widget<PlayerBall>(find.byType(PlayerBall));
+    expect(character.size, 46);
+    expect(character.effectIcon, Icons.local_florist_rounded);
+    expect(
+      tester
+          .widget<CustomPaint>(find.byKey(const ValueKey('menu-hat-hat_party')))
+          .painter,
+      isA<PlayerHatPainter>(),
+    );
+    final characterRect = tester.getRect(
+      find.byKey(const ValueKey('menu-character')),
+    );
+    final hatRect = tester.getRect(
+      find.byKey(const ValueKey('menu-hat-hat_party')),
+    );
+    expect(hatRect.center.dx, closeTo(characterRect.center.dx, 1));
+    expect(hatRect.top, lessThan(characterRect.top));
+    expect(hatRect.bottom, greaterThan(characterRect.top));
+    final trailIcon = find.byKey(const ValueKey('menu-trail-trail_bloom'));
+    expect(tester.widget<Icon>(trailIcon).size, greaterThan(10));
+    final trailOpacity = tester.widget<Opacity>(
+      find.ancestor(of: trailIcon, matching: find.byType(Opacity)).first,
+    );
+    expect(trailOpacity.opacity, lessThanOrEqualTo(0.82));
+  });
+
+  testWidgets('flower jump effect previews its airborne trail', (tester) async {
+    await ProgressStore.buyOrEquipCosmetic(
+      const PlayerProgress(coins: 300),
+      'effect_flower',
+    );
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('menu-pulse-ring')), findsNothing);
+    final trail = find.byKey(const ValueKey('menu-trail-effect_flower'));
+    expect(trail, findsOneWidget);
+    final characterRect = tester.getRect(
+      find.byKey(const ValueKey('menu-character')),
+    );
+    expect(tester.getRect(trail).right, lessThan(characterRect.left));
   });
 
   testWidgets('home fits primary content on a typical phone screen', (
@@ -139,6 +228,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('THE LOOKBOOK'), findsOneWidget);
+    expect(find.text('HATS'), findsOneWidget);
     expect(find.text('Glacier'), findsOneWidget);
     expect(find.text('EQUIPPED'), findsOneWidget);
     await tester.tap(find.text('TRAILS'));
@@ -159,6 +249,9 @@ void main() {
     expect(find.text('Solar Flare'), findsOneWidget);
     expect(find.text('50-DAY STREAK'), findsOneWidget);
     expect(find.text('Streakfire'), findsNothing);
+    await tester.tap(find.text('HATS'));
+    await tester.pump();
+    expect(find.text('Party Cone'), findsOneWidget);
   });
 
   testWidgets('collection shows achievements and the daily goal', (
@@ -200,7 +293,31 @@ void main() {
     await _launchGame(tester, mode: RunMode.sprint);
 
     expect(find.text('SPRINT · 60s'), findsOneWidget);
-    expect(find.text('PRECISION 0/5'), findsOneWidget);
+    expect(find.textContaining('Contract:'), findsNothing);
+  });
+
+  testWidgets('mode picker offers only the two run types and live coins', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+    await tester.tap(find.text('PLAY'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(find.text('CHOOSE YOUR MODE'), findsOneWidget);
+    expect(find.byKey(const ValueKey('mode-endless')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mode-sprint')), findsOneWidget);
+    expect(find.text('PRECISION'), findsNothing);
+    expect(find.text('POWER GRAB'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('mode-endless')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('START RUN'));
+    await tester.pump();
+
+    expect(find.text('RUN COINS +0'), findsOneWidget);
   });
 
   testWidgets('swiping up from the ready screen starts and jumps', (
@@ -263,7 +380,6 @@ void main() {
         home: Game(
           progress: progress,
           challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
-          contract: RunContract.all.first,
           mode: RunMode.endless,
         ),
       ),
@@ -282,6 +398,93 @@ void main() {
 
     expect(find.byKey(const ValueKey('jump-trail-trail_pixel')), findsWidgets);
     expect(find.byKey(const ValueKey('jump-trail-trail_comet')), findsNothing);
+    expect(find.byKey(const ValueKey('jump-launch-trail_pixel')), findsWidgets);
+  });
+
+  testWidgets('bloom trail flowers bloom at launch and follow the player', (
+    tester,
+  ) async {
+    final progress = await ProgressStore.buyOrEquipCosmetic(
+      const PlayerProgress(coins: 300),
+      'trail_bloom',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Game(
+          progress: progress,
+          challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+          mode: RunMode.endless,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('START RUN'));
+    await tester.pump();
+    await tester.timedDragFrom(
+      const Offset(400, 350),
+      const Offset(0, -120),
+      const Duration(milliseconds: 100),
+    );
+    for (var frame = 0; frame < 18; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    expect(find.byKey(const ValueKey('jump-trail-trail_bloom')), findsWidgets);
+    expect(find.byKey(const ValueKey('jump-launch-trail_bloom')), findsWidgets);
+  });
+
+  testWidgets('equipped hats render above the player', (tester) async {
+    final progress = await ProgressStore.buyOrEquipCosmetic(
+      const PlayerProgress(coins: 120),
+      'hat_party',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Game(
+          progress: progress,
+          challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+          mode: RunMode.endless,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('player-hat-hat_party')), findsOneWidget);
+    expect(find.byType(PlayerBall), findsOneWidget);
+    expect(
+      tester
+          .widget<CustomPaint>(
+            find.byKey(const ValueKey('player-hat-hat_party')),
+          )
+          .painter,
+      isA<PlayerHatPainter>(),
+    );
+  });
+
+  testWidgets('mushroom power-up has a golden invincibility banner', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: MushroomPowerupBanner(
+              remainingSeconds: 4.2,
+              durationSeconds: 5,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('GOLDEN MUSHROOM'), findsOneWidget);
+    expect(find.text('INVINCIBLE · 4.2s'), findsOneWidget);
+    expect(
+      tester
+          .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+          .value,
+      closeTo(0.84, 0.001),
+    );
   });
 
   testWidgets('player squashes for takeoff and stretches in the air', (
@@ -368,11 +571,9 @@ Future<void> _launchGame(
 }) async {
   await tester.tap(find.text('PLAY'));
   await tester.pump();
-  expect(find.text('CHOOSE YOUR RUN'), findsOneWidget);
+  expect(find.text('CHOOSE YOUR MODE'), findsOneWidget);
   await tester.pump(const Duration(milliseconds: 400));
   await tester.tap(find.byKey(ValueKey('mode-${mode.name}')));
-  await tester.pump();
-  await tester.tap(find.byKey(const ValueKey('contract-precision')));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
 }

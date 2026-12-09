@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:one_more/ui/game/models/obstacle_spacing.dart';
 import 'package:one_more/ui/game/models/run_difficulty.dart';
 import 'package:one_more/ui/home/progress_store.dart';
 
@@ -29,16 +30,32 @@ void main() {
     expect(sprintFinish.speed, greaterThan(sprintStart.speed));
     expect(beyondSprint.speed, sprintFinish.speed);
     expect(
-      sprintFinish.obstaclePairChance,
-      greaterThan(sprintStart.obstaclePairChance),
-    );
-    expect(
-      sprintFinish.obstacleTripleChance,
-      greaterThan(sprintStart.obstacleTripleChance),
-    );
-    expect(
       sprintFinish.bonusCoinChance,
       greaterThan(sprintStart.bonusCoinChance),
     );
   });
+
+  test(
+    'obstacles leave room for a full jump and recovery at max difficulty',
+    () {
+      const sprintFinish = RunDifficulty(mode: RunMode.sprint, elapsed: 60);
+      final minimumGap = ObstacleSpacing.minimumSafeGap(
+        speed: sprintFinish.speed,
+        maximumJumpVelocity: 780,
+        gravity: 1620,
+        maximumRecovery: sprintFinish.jumpRecovery,
+        playerSize: 46,
+      );
+
+      expect(minimumGap, greaterThan(580));
+      expect(
+        minimumGap,
+        closeTo(
+          sprintFinish.speed * (2 * 780 / 1620 + sprintFinish.jumpRecovery) +
+              46,
+          0.001,
+        ),
+      );
+    },
+  );
 }

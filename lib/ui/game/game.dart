@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -5,11 +6,14 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/ads_service.dart';
+import '../../services/game_audio.dart';
 import '../core/ui/track_style.dart';
 import '../home/progress_store.dart';
 import 'models/obstacle.dart';
+import 'models/obstacle_spacing.dart';
 import 'models/pickup.dart';
 import 'models/run_difficulty.dart';
+import 'widgets/player_character.dart';
 import 'widgets/world_backdrop.dart';
 
 enum _GamePhase { ready, running, paused, crashed, finished }
@@ -19,20 +23,14 @@ class RunResult {
     required this.score,
     required this.distanceMeters,
     required this.jumps,
-    required this.perfectJumps,
-    required this.powerupsCollected,
     required this.pickupCoins,
-    required this.contract,
     required this.doubleRunCoins,
   });
 
   final int score;
   final int distanceMeters;
   final int jumps;
-  final int perfectJumps;
-  final int powerupsCollected;
   final int pickupCoins;
-  final RunContract contract;
   final bool doubleRunCoins;
 }
 
@@ -41,13 +39,11 @@ class Game extends StatefulWidget {
     super.key,
     required this.progress,
     required this.challenge,
-    required this.contract,
     required this.mode,
   });
 
   final PlayerProgress progress;
   final DailyChallenge challenge;
-  final RunContract contract;
   final RunMode mode;
 
   @override
@@ -59,7 +55,9 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   final List<Obstacle> _obstacles = [];
   final List<Pickup> _pickups = [];
   final List<_TrailParticle> _trailParticles = [];
+  final List<_JumpLaunchEffect> _launchEffects = [];
   final Random _random = Random();
+  final GameAudio _audio = GameAudio();
 
   Duration _lastElapsed = Duration.zero;
   _GamePhase _phase = _GamePhase.ready;
@@ -75,6 +73,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   double _landingSquashTime = 0;
   double _perfectFeedbackTime = 0;
   double _invulnerabilityTime = 0;
+  double _mushroomTime = 0;
+  double _mushroomFlashTime = 0;
   double _runElapsed = 0;
   double _distanceTravelled = 0;
   double _jumpRecoveryTime = 0;
@@ -101,6 +101,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   static const double _maximumJumpVelocity = 780;
   static const double _jumpAnticipationDuration = 0.075;
   static const double _landingSquashDuration = 0.18;
+  static const double _mushroomDuration = 5;
+  static const double _mushroomFlashDuration = 0.45;
 
   int get _distanceMeters => _distanceTravelled.floor();
   int get _baseRunCoins => _distanceMeters ~/ 30 + _pickupCoins;
@@ -124,15 +126,6 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   );
   bool get _dailyChallengeBonusAvailable =>
       widget.progress.lastDailyChallengeDate != widget.challenge.dateKey;
-  int get _contractProgress => widget.contract.progressFor(
-    perfectJumps: _perfectJumps,
-    powerups: _powerupsCollected,
-  );
-  bool get _contractComplete => widget.contract.isComplete(
-    perfectJumps: _perfectJumps,
-    powerups: _powerupsCollected,
-  );
-
   (double, double) get _playerShapeScale {
     if (_jumpAnticipation > 0) {
       final progress = 1 - _jumpAnticipation / _jumpAnticipationDuration;
@@ -168,26 +161,34 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   CosmeticItem get _obstacleStyle =>
       CosmeticItem.byId(widget.progress.equippedObstacleId);
   CosmeticItem get _world => CosmeticItem.byId(widget.progress.equippedWorldId);
+  CosmeticItem get _hat => CosmeticItem.byId(widget.progress.equippedHatId);
 
   double _pickupSize(PickupType type) =>
-      type == PickupType.shield || type == PickupType.groundSlam ? 30 : 20;
+      type == PickupType.shield ||
+              type == PickupType.groundSlam ||
+              type == PickupType.mushroom
+          ? 30
+          : 20;
 
   Color _pickupColor(PickupType type) => switch (type) {
     PickupType.coin => const Color(0xFFFFC857),
     PickupType.bonusCoin => const Color(0xFFFF8A4C),
     PickupType.shield => const Color(0xFF61DDF5),
     PickupType.groundSlam => const Color(0xFFB88CFF),
+    PickupType.mushroom => const Color(0xFF68E0B2),
   };
 
   IconData _pickupIcon(PickupType type) => switch (type) {
     PickupType.coin || PickupType.bonusCoin => Icons.monetization_on_rounded,
     PickupType.shield => Icons.shield_rounded,
     PickupType.groundSlam => Icons.south_rounded,
+    PickupType.mushroom => Icons.eco_rounded,
   };
 
   @override
   void initState() {
     super.initState();
+    unawaited(_audio.preload());
     _rewardedAdReady = AdsService.instance.rewardedAdReady.value;
     AdsService.instance.rewardedAdReady.addListener(_onRewardedAdReadyChanged);
     _ticker = createTicker(_onTick)..start();
@@ -244,11 +245,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         _jumpAnticipation = 0;
         _isSlamming = false;
         _trailParticles.clear();
+        _launchEffects.clear();
         _trailEmitAccumulator = 0;
         _invulnerabilityTime = 1.2;
         _combo = 0;
         _phase = _GamePhase.running;
       });
+      unawaited(_audio.resumeMusic());
       HapticFeedback.mediumImpact();
       return;
     }
@@ -263,6 +266,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   }
 
   void _finishRun() {
+    unawaited(_audio.pauseMusic());
     setState(() => _phase = _GamePhase.finished);
     HapticFeedback.heavyImpact();
   }
@@ -283,6 +287,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _jumpRecoveryTime = max(0, _jumpRecoveryTime - dt);
       _perfectFeedbackTime = max(0, _perfectFeedbackTime - dt);
       _invulnerabilityTime = max(0, _invulnerabilityTime - dt);
+      _mushroomTime = max(0, _mushroomTime - dt);
+      _mushroomFlashTime = max(0, _mushroomFlashTime - dt);
 
       for (final particle in _trailParticles) {
         particle.age += dt;
@@ -290,6 +296,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       }
       _trailParticles.removeWhere(
         (particle) => particle.age >= particle.lifetime,
+      );
+      for (final effect in _launchEffects) {
+        effect.age += dt;
+        effect.x -= speed * dt;
+      }
+      _launchEffects.removeWhere(
+        (effect) => effect.age >= _JumpLaunchEffect.lifetime,
       );
 
       if (_jumpAnticipation > 0) {
@@ -315,6 +328,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
           if (wasAirborne && !_isSlamming) {
             _landingSquashTime = _landingSquashDuration;
             _jumpRecoveryTime = difficulty.jumpRecovery;
+            unawaited(_audio.playLand());
             HapticFeedback.selectionClick();
           }
         }
@@ -327,23 +341,30 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         _spawnObstacle();
       }
 
-      if (_trail.id != 'trail_none' &&
+      if ((_trail.id != 'trail_none' || _effect.id == 'effect_flower') &&
           (_playerLift > 0 || _playerVelocity > 0)) {
         _trailEmitAccumulator += dt;
-        while (_trailEmitAccumulator >= 0.035) {
-          _trailEmitAccumulator -= 0.035;
-          final lifetime =
-              _trail.id == 'trail_aurora'
-                  ? 0.52
-                  : _trail.id == 'trail_pixel'
-                  ? 0.42
-                  : 0.34;
+        final styleId = _trail.id == 'trail_none' ? _effect.id : _trail.id;
+        final interval = styleId == 'trail_bloom' ? 0.075 : 0.035;
+        while (_trailEmitAccumulator >= interval) {
+          _trailEmitAccumulator -= interval;
+          final lifetime = switch (styleId) {
+            'trail_aurora' || 'trail_bloom' || 'effect_flower' => 0.56,
+            'trail_pixel' => 0.42,
+            _ => 0.34,
+          };
           _trailParticles.add(
             _TrailParticle(
-              x: playerX + 5,
+              x: playerX + _playerSize / 2,
               y: floorY - _playerSize / 2 - _playerLift,
-              size: 3 + _random.nextDouble() * 2,
+              size:
+                  styleId == 'trail_bloom' || styleId == 'effect_flower'
+                      ? 8 + _random.nextDouble() * 2
+                      : 3 + _random.nextDouble() * 2,
               lifetime: lifetime,
+              styleId: styleId,
+              effectId: _effect.id,
+              color: _trail.id == 'trail_none' ? _effect.color : _trail.color,
             ),
           );
         }
@@ -405,6 +426,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
             HapticFeedback.mediumImpact();
             break;
           }
+          if (_invulnerabilityTime > 0) continue;
           if (_isSlamming && obstacle.type == ObstacleType.spike) {
             _isSlamming = false;
             _phase =
@@ -412,7 +434,6 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
             HapticFeedback.heavyImpact();
             break;
           }
-          if (_invulnerabilityTime > 0) continue;
           if (_shieldCharges > 0) {
             _shieldCharges--;
             _invulnerabilityTime = 0.85;
@@ -458,18 +479,32 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
             pickup.collected = true;
             if (pickup.type == PickupType.coin) {
               _pickupCoins += 2;
-              HapticFeedback.selectionClick();
+              unawaited(_audio.playCoin());
+              HapticFeedback.lightImpact();
             } else if (pickup.type == PickupType.bonusCoin) {
               _pickupCoins += 5;
-              HapticFeedback.selectionClick();
+              unawaited(_audio.playCoin());
+              HapticFeedback.mediumImpact();
             } else if (pickup.type == PickupType.shield) {
               _powerupsCollected++;
               _shieldCharges = 1;
               HapticFeedback.mediumImpact();
-            } else {
+            } else if (pickup.type == PickupType.groundSlam) {
               _powerupsCollected++;
               _slamCharges = 1;
               HapticFeedback.mediumImpact();
+            } else {
+              _powerupsCollected++;
+              _mushroomTime = _mushroomDuration;
+              _mushroomFlashTime = _mushroomFlashDuration;
+              _invulnerabilityTime = _mushroomDuration;
+              HapticFeedback.mediumImpact();
+              unawaited(
+                Future<void>.delayed(
+                  const Duration(milliseconds: 110),
+                  HapticFeedback.selectionClick,
+                ),
+              );
             }
           }
         }
@@ -482,14 +517,33 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         HapticFeedback.mediumImpact();
       }
     });
+    if (_phase != _GamePhase.running) unawaited(_audio.pauseMusic());
   }
 
   void _spawnObstacle() {
     if (_screenWidth <= 0) return;
+    final speed = _worldScrollSpeed;
+    final x = _screenWidth + 24;
+    final latestObstacle = _obstacles.fold<Obstacle?>(
+      null,
+      (latest, obstacle) =>
+          latest == null || obstacle.x > latest.x ? obstacle : latest,
+    );
+    if (latestObstacle != null) {
+      final availableGap = x - (latestObstacle.x + latestObstacle.width);
+      final requiredGap = ObstacleSpacing.minimumSafeGap(
+        speed: speed,
+        maximumJumpVelocity: _maximumJumpVelocity,
+        gravity: _gravity,
+        maximumRecovery: 0.36,
+        playerSize: _playerSize,
+      );
+      if (availableGap < requiredGap) return;
+    }
+
     final progress = _difficulty.progress;
     final type = _randomObstacleType(progress);
     final height = _randomObstacleHeight(type, progress);
-    final x = _screenWidth + 24;
     final width = _randomObstacleWidth(type);
     _obstacles.add(
       Obstacle(x: x, y: 0, type: type, height: height, width: width),
@@ -511,7 +565,15 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       }
     }
 
-    if (_spawnCount % 6 == 0) {
+    if (_spawnCount % 7 == 0) {
+      _pickups.add(
+        Pickup(
+          x: x + width + 34,
+          y: floorY - max(140.0, height + 58),
+          type: PickupType.mushroom,
+        ),
+      );
+    } else if (_spawnCount % 6 == 0) {
       _pickups.add(
         Pickup(
           x: x + width + 34,
@@ -527,37 +589,6 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
           type: PickupType.shield,
         ),
       );
-    }
-
-    final patternRoll = _random.nextDouble();
-    if (_score >= 5 &&
-        patternRoll <
-            _difficulty.obstaclePairChance + _difficulty.obstacleTripleChance) {
-      final secondType = _randomObstacleType(progress);
-      final secondHeight = _randomObstacleHeight(secondType, progress);
-      final secondWidth = _randomObstacleWidth(secondType);
-      final secondX = x + width + 60 + _random.nextDouble() * 18;
-      _obstacles.add(
-        Obstacle(
-          x: secondX,
-          y: 0,
-          type: secondType,
-          height: secondHeight,
-          width: secondWidth,
-        ),
-      );
-      if (patternRoll < _difficulty.obstacleTripleChance) {
-        final thirdType = _randomObstacleType(progress);
-        _obstacles.add(
-          Obstacle(
-            x: secondX + secondWidth + 62 + _random.nextDouble() * 18,
-            y: 0,
-            type: thirdType,
-            height: _randomObstacleHeight(thirdType, progress),
-            width: _randomObstacleWidth(thirdType),
-          ),
-        );
-      }
     }
   }
 
@@ -663,6 +694,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
   void _start() {
     setState(() => _phase = _GamePhase.running);
+    unawaited(_audio.startMusic());
   }
 
   void _onSwipeStart(DragStartDetails details) {
@@ -728,7 +760,20 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _jumpAnticipation = _jumpAnticipationDuration;
       _landingSquashTime = 0;
       _jumps++;
+      _launchEffects.add(
+        _JumpLaunchEffect(
+          x: playerX + _playerSize / 2 - 54,
+          y: _screenHeight - 140,
+          effectId: _effect.id,
+          trailId: _trail.id,
+          color:
+              _trail.id == 'trail_none'
+                  ? _effect.color
+                  : Color.lerp(_trail.color, _effect.color, 0.25)!,
+        ),
+      );
     });
+    unawaited(_audio.playJump());
   }
 
   void _groundSlam() {
@@ -743,6 +788,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         _playerVelocity = -max(1100.0, _worldScrollSpeed * 3);
       });
       HapticFeedback.mediumImpact();
+      unawaited(_audio.playSlam());
     }
   }
 
@@ -754,6 +800,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _playerLift = 0;
       _playerVelocity = 0;
       _trailParticles.clear();
+      _launchEffects.clear();
       _trailEmitAccumulator = 0;
       _pendingJumpVelocity = 0;
       _swipeDistance = 0;
@@ -761,6 +808,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _landingSquashTime = 0;
       _perfectFeedbackTime = 0;
       _invulnerabilityTime = 0;
+      _mushroomTime = 0;
+      _mushroomFlashTime = 0;
       _runElapsed = 0;
       _distanceTravelled = 0;
       _jumpRecoveryTime = 0;
@@ -778,6 +827,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _isSlamming = false;
       _phase = _GamePhase.running;
     });
+    unawaited(_audio.startMusic());
   }
 
   @override
@@ -785,6 +835,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     AdsService.instance.rewardedAdReady.removeListener(
       _onRewardedAdReadyChanged,
     );
+    unawaited(_audio.dispose());
     _ticker.dispose();
     super.dispose();
   }
@@ -828,6 +879,21 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       child: const SizedBox.expand(),
                     ),
                   ),
+                  if (_mushroomTime > 0)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ColoredBox(
+                          color: const Color(0xFFFFC857).withValues(
+                            alpha:
+                                0.045 +
+                                0.055 * sin(_runElapsed * 9).abs() +
+                                0.18 *
+                                    (_mushroomFlashTime /
+                                        _mushroomFlashDuration),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     top: 18,
                     left: 20,
@@ -884,8 +950,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                             onPressed: () {
                               if (_phase == _GamePhase.running) {
                                 setState(() => _phase = _GamePhase.paused);
+                                unawaited(_audio.pauseMusic());
                               } else {
                                 setState(() => _phase = _GamePhase.running);
+                                unawaited(_audio.resumeMusic());
                               }
                             },
                           )
@@ -917,17 +985,9 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                     top: 150,
                     right: 20,
                     child: _StatusPill(
-                      icon:
-                          _contractComplete
-                              ? Icons.check_circle_rounded
-                              : Icons.flag_rounded,
-                      label:
-                          '${widget.contract.title.toUpperCase()} '
-                          '$_contractProgress/${widget.contract.target}',
-                      color:
-                          _contractComplete
-                              ? const Color(0xFF68E0B2)
-                              : const Color(0xFFB88CFF),
+                      icon: Icons.monetization_on_rounded,
+                      label: 'RUN COINS +$_baseRunCoins',
+                      color: TrackStyle.amber,
                     ),
                   ),
                   if (_shieldCharges > 0 || _slamCharges > 0)
@@ -957,7 +1017,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                     ),
                   if (_combo > 1)
                     Positioned(
-                      top: 190,
+                      top: 230,
                       right: 20,
                       child: _StatusPill(
                         icon: Icons.local_fire_department_rounded,
@@ -965,7 +1025,21 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                         color: const Color(0xFFFF8A4C),
                       ),
                     ),
-                  if (_perfectFeedbackTime > 0)
+                  if (_mushroomTime > 0)
+                    Positioned(
+                      top: 280,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: MushroomPowerupBanner(
+                            remainingSeconds: _mushroomTime,
+                            durationSeconds: _mushroomDuration,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_perfectFeedbackTime > 0 && _mushroomTime <= 0)
                     const Positioned(
                       top: 270,
                       left: 20,
@@ -1038,22 +1112,47 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                               ),
                             ],
                           ),
-                          child: Icon(
-                            _pickupIcon(pickup.type),
-                            size: _pickupSize(pickup.type) * 0.63,
-                            color: _pickupColor(pickup.type),
-                          ),
+                          child:
+                              pickup.type == PickupType.mushroom
+                                  ? const Text(
+                                    '🍄',
+                                    style: TextStyle(fontSize: 18),
+                                  )
+                                  : Icon(
+                                    _pickupIcon(pickup.type),
+                                    size: _pickupSize(pickup.type) * 0.63,
+                                    color: _pickupColor(pickup.type),
+                                  ),
                         ),
                       ),
-                  if (_trail.id != 'trail_none')
+                  for (final effect in _launchEffects)
+                    Positioned(
+                      left: effect.x,
+                      top: effect.y,
+                      child: CustomPaint(
+                        key: ValueKey(
+                          'jump-launch-${effect.trailId == 'trail_none' ? effect.effectId : effect.trailId}',
+                        ),
+                        size: const Size(108, 40),
+                        painter: _JumpLaunchEffectPainter(
+                          effectId: effect.effectId,
+                          trailId: effect.trailId,
+                          color: effect.color,
+                          progress: effect.progress,
+                        ),
+                      ),
+                    ),
+                  if (_trail.id != 'trail_none' ||
+                      _effect.id == 'effect_flower')
                     for (final particle in _trailParticles)
                       Positioned(
                         left: particle.x - particle.size * 2,
                         top: particle.y - particle.size,
                         child: _JumpTrailParticle(
-                          key: ValueKey('jump-trail-${_trail.id}'),
-                          styleId: _trail.id,
-                          color: _trail.color,
+                          key: ValueKey('jump-trail-${particle.styleId}'),
+                          styleId: particle.styleId,
+                          effectId: particle.effectId,
+                          color: particle.color,
                           size: particle.size * 2,
                           opacity: particle.opacity,
                         ),
@@ -1089,34 +1188,51 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       scaleX: shapeScale.$1,
                       scaleY: shapeScale.$2,
                       alignment: Alignment.bottomCenter,
-                      child: Container(
-                        key: const ValueKey('game-player'),
-                        width: _playerSize,
-                        height: _playerSize,
-                        decoration: BoxDecoration(
-                          color: skinColor,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color:
-                                  _invulnerabilityTime > 0
-                                      ? const Color(
-                                        0xFF61DDF5,
-                                      ).withValues(alpha: 0.7)
-                                      : skinColor.withValues(alpha: 0.35),
-                              blurRadius: 24,
-                              spreadRadius: 4,
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          _effect.icon,
-                          color: const Color(0xFF111421),
-                          size: 28,
-                        ),
+                      child: PlayerBall(
+                        ballKey: const ValueKey('game-player'),
+                        size: _playerSize,
+                        color: skinColor,
+                        effectIcon: _effect.icon,
+                        glowColor:
+                            _mushroomTime > 0
+                                ? const Color(0xFFFFD54F).withValues(
+                                  alpha:
+                                      0.75 + 0.2 * sin(_runElapsed * 12).abs(),
+                                )
+                                : _invulnerabilityTime > 0
+                                ? const Color(0xFF61DDF5).withValues(alpha: 0.7)
+                                : skinColor.withValues(alpha: 0.35),
+                        glowBlurRadius: 24,
+                        glowSpreadRadius: 4,
                       ),
                     ),
                   ),
+                  if (_mushroomTime > 0)
+                    Positioned(
+                      left: playerX - 12,
+                      top: playerTop - 12,
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          key: const ValueKey('mushroom-player-aura'),
+                          size: const Size(70, 70),
+                          painter: _MushroomAuraPainter(elapsed: _runElapsed),
+                        ),
+                      ),
+                    ),
+                  if (_hat.id != 'hat_none')
+                    Positioned(
+                      left: playerX - 2,
+                      top: playerTop - 25,
+                      child: CustomPaint(
+                        key: ValueKey('player-hat-${_hat.id}'),
+                        size: const Size(50, 34),
+                        painter: PlayerHatPainter(
+                          hatId: _hat.id,
+                          color: _hat.color,
+                          phase: _runElapsed,
+                        ),
+                      ),
+                    ),
                   Positioned(
                     top: 150,
                     left: 20,
@@ -1144,9 +1260,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       description:
                           '${widget.challenge.title}: '
                           '${widget.challenge.description}\n'
-                          '${widget.mode == RunMode.sprint ? '60-second sprint. ' : 'Endless run. '}'
-                          'Contract: ${widget.contract.title} · '
-                          '${widget.contract.description}',
+                          '${widget.mode == RunMode.sprint ? '60-second sprint.' : 'Endless run.'}',
                       accent: skinColor,
                       primaryLabel: 'START RUN',
                       onPrimary: _start,
@@ -1160,8 +1274,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                           'Your run is waiting right where you left it.',
                       accent: skinColor,
                       primaryLabel: 'RESUME RUN',
-                      onPrimary:
-                          () => setState(() => _phase = _GamePhase.running),
+                      onPrimary: () {
+                        setState(() => _phase = _GamePhase.running);
+                        unawaited(_audio.resumeMusic());
+                      },
                       footer: 'PRESS PLAY WHEN YOU’RE READY',
                     ),
                   if (_phase == _GamePhase.crashed)
@@ -1205,8 +1321,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       accent: isNewBest ? TrackStyle.amber : skinColor,
                       reward:
                           '+$_coinsEarned COINS'
-                          '${_dailyChallengeComplete && _dailyChallengeBonusAvailable ? ' +${widget.challenge.reward} DAILY' : ''}'
-                          '${_contractComplete ? ' +${widget.contract.reward} CONTRACT' : ''}',
+                          '${_dailyChallengeComplete && _dailyChallengeBonusAvailable ? ' +${widget.challenge.reward} DAILY' : ''}',
                       primaryLabel: 'RUN IT BACK',
                       onPrimary: _restart,
                       secondaryLabel: 'COLLECT REWARDS',
@@ -1229,10 +1344,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                               score: _score,
                               distanceMeters: _distanceMeters,
                               jumps: _jumps,
-                              perfectJumps: _perfectJumps,
-                              powerupsCollected: _powerupsCollected,
                               pickupCoins: _pickupCoins,
-                              contract: widget.contract,
                               doubleRunCoins: _doubleRunCoins,
                             ),
                           ),
@@ -1253,6 +1365,134 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       ),
     );
   }
+}
+
+class MushroomPowerupBanner extends StatelessWidget {
+  const MushroomPowerupBanner({
+    super.key,
+    required this.remainingSeconds,
+    required this.durationSeconds,
+  });
+
+  final double remainingSeconds;
+  final double durationSeconds;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress =
+        (remainingSeconds / durationSeconds).clamp(0.0, 1.0).toDouble();
+    return Container(
+      key: const ValueKey('mushroom-active-banner'),
+      width: 250,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFFFE082), Color(0xFFFFB300)],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFFF8E1), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFFFC857).withValues(alpha: 0.6),
+            blurRadius: 22,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          const Text('🍄', style: TextStyle(fontSize: 28)),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'GOLDEN MUSHROOM',
+                  style: TrackStyle.label.copyWith(
+                    color: const Color(0xFF3B2600),
+                    fontSize: 16,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                Text(
+                  'INVINCIBLE · ${remainingSeconds.toStringAsFixed(1)}s',
+                  style: TrackStyle.label.copyWith(
+                    color: const Color(0xFF593A00),
+                    fontSize: 11,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 4,
+                    backgroundColor: const Color(0x663B2600),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      Color(0xFF3B2600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MushroomAuraPainter extends CustomPainter {
+  const _MushroomAuraPainter({required this.elapsed});
+
+  final double elapsed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final rotation = elapsed * 1.7;
+    final radius = 30 + 2.5 * sin(elapsed * 8);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = const Color(0xFFFFD54F).withValues(alpha: 0.82)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    for (var index = 0; index < 6; index++) {
+      final angle = rotation + index * 2 * pi / 6;
+      final point = center + Offset(cos(angle) * radius, sin(angle) * radius);
+      final size = 2.4 + 0.8 * sin(elapsed * 12 + index);
+      final sparkle =
+          Path()
+            ..moveTo(point.dx, point.dy - size * 2)
+            ..lineTo(point.dx + size * 0.55, point.dy - size * 0.55)
+            ..lineTo(point.dx + size * 2, point.dy)
+            ..lineTo(point.dx + size * 0.55, point.dy + size * 0.55)
+            ..lineTo(point.dx, point.dy + size * 2)
+            ..lineTo(point.dx - size * 0.55, point.dy + size * 0.55)
+            ..lineTo(point.dx - size * 2, point.dy)
+            ..lineTo(point.dx - size * 0.55, point.dy - size * 0.55)
+            ..close();
+      canvas.drawPath(
+        sparkle,
+        Paint()
+          ..color = (index.isEven
+                  ? const Color(0xFFFFF8E1)
+                  : const Color(0xFFFFB300))
+              .withValues(alpha: 0.95),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _MushroomAuraPainter oldDelegate) =>
+      elapsed != oldDelegate.elapsed;
 }
 
 class _StatusPill extends StatelessWidget {
@@ -1498,18 +1738,125 @@ class _IconButton extends StatelessWidget {
   );
 }
 
+class _JumpLaunchEffect {
+  _JumpLaunchEffect({
+    required this.x,
+    required this.y,
+    required this.effectId,
+    required this.trailId,
+    required this.color,
+  });
+
+  double x;
+  final double y;
+  final String effectId;
+  final String trailId;
+  final Color color;
+  double age = 0;
+  static const double lifetime = 0.62;
+
+  double get progress => (age / lifetime).clamp(0.0, 1.0).toDouble();
+}
+
+class _JumpLaunchEffectPainter extends CustomPainter {
+  const _JumpLaunchEffectPainter({
+    required this.effectId,
+    required this.trailId,
+    required this.color,
+    required this.progress,
+  });
+
+  final String effectId;
+  final String trailId;
+  final Color color;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final opacity = 1 - Curves.easeOut.transform(progress);
+    final center = Offset(size.width / 2, size.height - 4);
+    final radius = 5 + progress * 18;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center,
+        width: radius * 2.8,
+        height: 7 + progress * 5,
+      ),
+      Paint()
+        ..color = color.withValues(alpha: opacity * 0.22)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = color.withValues(alpha: opacity * 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+
+    if (effectId == 'effect_flower' || trailId == 'trail_bloom') {
+      final bloomRadius = 4 + progress * 12;
+      for (var petal = 0; petal < 6; petal++) {
+        final angle = petal * pi / 3 + progress * 0.45;
+        final point =
+            center + Offset(cos(angle) * bloomRadius, sin(angle) * bloomRadius);
+        canvas.drawCircle(
+          point,
+          (2.5 - progress * 0.8) * opacity,
+          Paint()..color = color.withValues(alpha: opacity),
+        );
+      }
+      canvas.drawCircle(
+        center,
+        2.2 * opacity,
+        Paint()..color = Colors.white.withValues(alpha: opacity * 0.9),
+      );
+    } else {
+      final sparkPaint = Paint()..color = color.withValues(alpha: opacity);
+      for (var index = 0; index < 4; index++) {
+        final angle = index * pi / 2 + pi / 4;
+        final distance = 7 + progress * 16;
+        final point =
+            center + Offset(cos(angle) * distance, sin(angle) * distance);
+        final spark =
+            Path()
+              ..moveTo(point.dx, point.dy - 3 * opacity)
+              ..lineTo(point.dx + 1.2 * opacity, point.dy)
+              ..lineTo(point.dx, point.dy + 3 * opacity)
+              ..lineTo(point.dx - 1.2 * opacity, point.dy)
+              ..close();
+        canvas.drawPath(spark, sparkPaint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _JumpLaunchEffectPainter oldDelegate) =>
+      effectId != oldDelegate.effectId ||
+      trailId != oldDelegate.trailId ||
+      color != oldDelegate.color ||
+      progress != oldDelegate.progress;
+}
+
 class _TrailParticle {
   _TrailParticle({
     required this.x,
     required this.y,
     required this.size,
     required this.lifetime,
+    required this.styleId,
+    required this.effectId,
+    required this.color,
   });
 
   double x;
   final double y;
   final double size;
   final double lifetime;
+  final String styleId;
+  final String effectId;
+  final Color color;
   double age = 0;
 
   double get opacity => (1 - age / lifetime).clamp(0.0, 1.0).toDouble();
@@ -1519,12 +1866,14 @@ class _JumpTrailParticle extends StatelessWidget {
   const _JumpTrailParticle({
     super.key,
     required this.styleId,
+    required this.effectId,
     required this.color,
     required this.size,
     required this.opacity,
   });
 
   final String styleId;
+  final String effectId;
   final Color color;
   final double size;
   final double opacity;
@@ -1534,6 +1883,7 @@ class _JumpTrailParticle extends StatelessWidget {
     size: Size.square(size),
     painter: _JumpTrailPainter(
       styleId: styleId,
+      effectId: effectId,
       color: color,
       opacity: opacity,
     ),
@@ -1543,11 +1893,13 @@ class _JumpTrailParticle extends StatelessWidget {
 class _JumpTrailPainter extends CustomPainter {
   const _JumpTrailPainter({
     required this.styleId,
+    required this.effectId,
     required this.color,
     required this.opacity,
   });
 
   final String styleId;
+  final String effectId;
   final Color color;
   final double opacity;
 
@@ -1559,6 +1911,31 @@ class _JumpTrailPainter extends CustomPainter {
     final centerY = height / 2;
     final alpha = opacity.clamp(0.0, 1.0).toDouble();
 
+    if (styleId == 'trail_bloom') {
+      final petalPaint =
+          Paint()
+            ..color = color.withValues(alpha: 0.9 * alpha)
+            ..style = PaintingStyle.fill;
+      final bloomCenter = Offset(width * 0.55, centerY);
+      final petalRadius = min(height * 0.19, 2.4);
+      final petalOffset = min(height * 0.34, 4.1);
+      for (var petal = 0; petal < 5; petal++) {
+        final angle = petal * 2 * pi / 5;
+        canvas.drawCircle(
+          bloomCenter +
+              Offset(cos(angle) * petalOffset, sin(angle) * petalOffset),
+          petalRadius,
+          petalPaint,
+        );
+      }
+      canvas.drawCircle(
+        bloomCenter,
+        min(height * 0.14, 1.8),
+        Paint()..color = Colors.white.withValues(alpha: alpha),
+      );
+      return;
+    }
+
     if (styleId == 'trail_pixel') {
       final paint = Paint()..color = color.withValues(alpha: 0.9 * alpha);
       canvas
@@ -1566,6 +1943,7 @@ class _JumpTrailPainter extends CustomPainter {
         ..drawRect(Rect.fromLTWH(width * 0.37, height * 0.27, 4, 4), paint)
         ..drawRect(Rect.fromLTWH(width * 0.62, height * 0.64, 3, 3), paint)
         ..drawRect(Rect.fromLTWH(width * 0.76, height * 0.37, 2, 2), paint);
+      _drawEffectFlowers(canvas, size, alpha);
       return;
     }
 
@@ -1587,6 +1965,7 @@ class _JumpTrailPainter extends CustomPainter {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
         );
       }
+      _drawEffectFlowers(canvas, size, alpha);
       return;
     }
 
@@ -1617,6 +1996,7 @@ class _JumpTrailPainter extends CustomPainter {
         flame,
         Paint()..color = color.withValues(alpha: 0.82 * alpha),
       );
+      _drawEffectFlowers(canvas, size, alpha);
       return;
     }
 
@@ -1647,11 +2027,28 @@ class _JumpTrailPainter extends CustomPainter {
         height * 0.16,
         Paint()..color = Colors.white.withValues(alpha: alpha),
       );
+    _drawEffectFlowers(canvas, size, alpha);
+  }
+
+  void _drawEffectFlowers(Canvas canvas, Size size, double alpha) {
+    if (effectId != 'effect_flower') return;
+    final center = Offset(size.width * 0.55, size.height / 2);
+    final petalPaint =
+        Paint()..color = Colors.white.withValues(alpha: alpha * 0.9);
+    for (var petal = 0; petal < 4; petal++) {
+      final angle = petal * pi / 2;
+      canvas.drawCircle(
+        center + Offset(cos(angle) * 3, sin(angle) * 3),
+        1.4,
+        petalPaint,
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _JumpTrailPainter oldDelegate) =>
       styleId != oldDelegate.styleId ||
+      effectId != oldDelegate.effectId ||
       color != oldDelegate.color ||
       opacity != oldDelegate.opacity;
 }

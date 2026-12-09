@@ -17,10 +17,6 @@ class RunDifficulty {
   double get spawnInterval =>
       mode == RunMode.sprint ? 1.15 - 0.30 * progress : 1.45 - 0.55 * progress;
 
-  double get obstaclePairChance => 0.12 + 0.24 * progress;
-
-  double get obstacleTripleChance => 0.02 + 0.10 * progress;
-
   double get bonusCoinChance => 0.08 + 0.32 * progress;
 
   double get jumpRecovery =>

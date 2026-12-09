@@ -127,6 +127,33 @@ void main() {
     expect(await ProgressStore.load(), updated);
   });
 
+  test('a hat can be unlocked, equipped, and persisted', () async {
+    final updated = await ProgressStore.buyOrEquipCosmetic(
+      const PlayerProgress(coins: 120),
+      'hat_party',
+    );
+
+    expect(updated.equippedHatId, 'hat_party');
+    expect(updated.equippedIdFor(CosmeticCategory.hat), 'hat_party');
+    expect(updated.coins, 0);
+    expect(await ProgressStore.load(), updated);
+  });
+
+  test('legacy progress gains the free default hat', () {
+    final legacy = const PlayerProgress().toJson()..remove('equippedHatId');
+    legacy['unlockedCosmeticIds'] = [
+      'trail_none',
+      'effect_spark',
+      'obstacle_classic',
+      'world_midnight',
+    ];
+
+    final restored = PlayerProgress.fromJson(legacy);
+
+    expect(restored.equippedHatId, 'hat_none');
+    expect(restored.unlockedCosmeticIds, contains('hat_none'));
+  });
+
   test('achievement milestone rewards are only awarded once', () async {
     final challenge = DailyChallenge.forDate(DateTime(2026, 1, 1));
     final firstRun = await ProgressStore.completeRun(
@@ -177,34 +204,26 @@ void main() {
   });
 
   test(
-    'run contracts and risky pickups pay their advertised rewards',
+    'run coins come from distance and pickups, not optional objectives',
     () async {
-      final challenge = DailyChallenge.forDate(DateTime(2026, 1, 1));
-      final precision = await ProgressStore.completeRun(
-        const PlayerProgress(),
+      final result = await ProgressStore.completeRun(
+        const PlayerProgress(unlockedAchievementIds: ['first_run']),
         0,
-        distanceMeters: challengeDistance(challenge),
-        perfectJumps: 5,
+        distanceMeters: 30,
         pickupCoins: 5,
-        contract: RunContract.all[0],
-        challenge: challenge,
+        challenge: const DailyChallenge(
+          id: 'daily_score_100',
+          title: 'Test',
+          description: 'Score 100.',
+          goal: ChallengeGoal.score,
+          target: 100,
+          reward: 0,
+          dateKey: '2026-01-01',
+        ),
       );
-      expect(precision.contractCompleted, isTrue);
-      expect(precision.coinsEarned, 60);
-      expect(precision.progress.coins, 60);
 
-      final nextChallenge = DailyChallenge.forDate(DateTime(2026, 1, 2));
-      final powerGrab = await ProgressStore.completeRun(
-        precision.progress,
-        0,
-        powerupsCollected: 1,
-        contract: RunContract.all[1],
-        distanceMeters: challengeDistance(nextChallenge),
-        challenge: nextChallenge,
-      );
-      expect(powerGrab.contractCompleted, isTrue);
-      expect(powerGrab.coinsEarned, 35);
-      expect(powerGrab.progress.coins, 95);
+      expect(result.coinsEarned, 6);
+      expect(result.progress.coins, 6);
     },
   );
 
