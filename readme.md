@@ -136,6 +136,9 @@ yourself; use Google's test ads while validating the integration.
   icon.
 - `assets/feature_graphic.svg` is the editable source for the required
   1024x500 Google Play feature graphic at `assets/feature_graphic.png`.
+- Updated 1080x1920 Android phone screenshots are in
+  `assets/store_screenshots/phone/current/`. The older captures remain in the
+  parent directory.
 - Android launcher icons and the iOS AppIcon set are generated from the same
   master artwork.
 - To regenerate the PNG assets on Windows, run
