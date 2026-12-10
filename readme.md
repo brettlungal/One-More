@@ -104,6 +104,18 @@ Before publishing:
    definitions can override the Android defaults, including in debug and
    profile builds; use test IDs when testing.
 
+   Google Play testing tracks also use release builds. Build a separate
+   bundle with test ad units for internal or closed testing:
+
+   ```powershell
+   flutter build appbundle --release `
+     --dart-define=ADMOB_REWARDED_ANDROID=ca-app-pub-3940256099942544/5224354917 `
+     --dart-define=ADMOB_INTERSTITIAL_ANDROID=ca-app-pub-3940256099942544/1033173712
+   ```
+
+   Upload it with a new version code. Do not promote that bundle to production;
+   build and upload a new bundle without the test overrides instead.
+
 5. Configure the required consent messages in AdMob Privacy & messaging and
    provide a privacy-options entry point if UMP requires one (the app shows it
    automatically when required).

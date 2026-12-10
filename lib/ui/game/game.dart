@@ -87,7 +87,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   int _shieldCharges = 0;
   int _slamCharges = 0;
   int _spawnCount = 0;
-  bool _rewardedAdReady = false;
+  RewardedAdStatus _rewardedAdStatus = RewardedAdStatus.unavailable;
   bool _showingRewardedAd = false;
   bool _doubleRunCoins = false;
   bool _reviveAvailable = true;
@@ -189,15 +189,17 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   void initState() {
     super.initState();
     unawaited(_audio.preload());
-    _rewardedAdReady = AdsService.instance.rewardedAdReady.value;
-    AdsService.instance.rewardedAdReady.addListener(_onRewardedAdReadyChanged);
+    _rewardedAdStatus = AdsService.instance.rewardedAdStatus.value;
+    AdsService.instance.rewardedAdStatus.addListener(
+      _onRewardedAdStatusChanged,
+    );
     _ticker = createTicker(_onTick)..start();
   }
 
-  void _onRewardedAdReadyChanged() {
+  void _onRewardedAdStatusChanged() {
     if (!mounted) return;
     setState(() {
-      _rewardedAdReady = AdsService.instance.rewardedAdReady.value;
+      _rewardedAdStatus = AdsService.instance.rewardedAdStatus.value;
     });
   }
 
@@ -693,6 +695,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   }
 
   void _start() {
+    AdsService.instance.retryAds();
     setState(() => _phase = _GamePhase.running);
     unawaited(_audio.startMusic());
   }
@@ -793,6 +796,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   }
 
   void _restart() {
+    AdsService.instance.retryAds();
     setState(() {
       _obstacles.clear();
       _pickups.clear();
@@ -832,8 +836,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
-    AdsService.instance.rewardedAdReady.removeListener(
-      _onRewardedAdReadyChanged,
+    AdsService.instance.rewardedAdStatus.removeListener(
+      _onRewardedAdStatusChanged,
     );
     unawaited(_audio.dispose());
     _ticker.dispose();
@@ -1291,14 +1295,26 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       primaryLabel:
                           _showingRewardedAd
                               ? 'LOADING REVIVE…'
-                              : _rewardedAdReady
-                              ? 'WATCH AD · REVIVE'
-                              : 'REVIVE AD LOADING…',
+                              : switch (_rewardedAdStatus) {
+                                RewardedAdStatus.ready => 'WATCH AD · REVIVE',
+                                RewardedAdStatus.loading =>
+                                  'REVIVE AD LOADING…',
+                                RewardedAdStatus.unavailable =>
+                                  AdsService.instance.canRetryAds
+                                      ? 'AD UNAVAILABLE · RETRY'
+                                      : 'AD UNAVAILABLE',
+                              },
                       primaryEnabled:
-                          _rewardedAdReady &&
+                          (_rewardedAdStatus == RewardedAdStatus.ready ||
+                              (_rewardedAdStatus ==
+                                      RewardedAdStatus.unavailable &&
+                                  AdsService.instance.canRetryAds)) &&
                           !_showingRewardedAd &&
                           _reviveAvailable,
-                      onPrimary: _watchAdToRevive,
+                      onPrimary:
+                          _rewardedAdStatus == RewardedAdStatus.ready
+                              ? _watchAdToRevive
+                              : AdsService.instance.retryAds,
                       secondaryLabel: 'END RUN',
                       onSecondary: _finishRun,
                       footer: 'OPTIONAL · ONE REVIVE PER RUN',
@@ -1330,12 +1346,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                               ? 'AD REWARD EARNED · RUN COINS DOUBLED'
                               : _showingRewardedAd
                               ? 'LOADING REWARD…'
-                              : _rewardedAdReady
+                              : _rewardedAdStatus == RewardedAdStatus.ready
                               ? 'WATCH AD · DOUBLE +$_baseRunCoins RUN COINS'
                               : null,
                       rewardedComplete: _doubleRunCoins,
                       onRewarded:
-                          _rewardedAdReady && !_showingRewardedAd
+                          _rewardedAdStatus == RewardedAdStatus.ready &&
+                                  !_showingRewardedAd
                               ? _watchAdToDoubleCoins
                               : null,
                       onSecondary:

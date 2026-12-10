@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+enum RewardedAdStatus { loading, ready, unavailable }
+
 class AdsService {
   AdsService._();
 
@@ -32,7 +34,9 @@ class AdsService {
   );
   static const _interstitialRunInterval = 3;
 
-  final ValueNotifier<bool> rewardedAdReady = ValueNotifier(false);
+  final ValueNotifier<RewardedAdStatus> rewardedAdStatus = ValueNotifier(
+    RewardedAdStatus.unavailable,
+  );
   final ValueNotifier<bool> privacyOptionsRequiredNotifier = ValueNotifier(
     false,
   );
@@ -42,6 +46,8 @@ class AdsService {
   bool _interstitialAdLoading = false;
   bool _initializationStarted = false;
   bool _canRequestAds = false;
+
+  bool get canRetryAds => _canRequestAds;
 
   static bool shouldShowInterstitialAfterRun(int completedRuns) =>
       completedRuns > 0 && completedRuns % _interstitialRunInterval == 0;
@@ -54,6 +60,7 @@ class AdsService {
   Future<void> initialize() async {
     if (!_isSupported || _initializationStarted) return;
     _initializationStarted = true;
+    rewardedAdStatus.value = RewardedAdStatus.loading;
 
     try {
       await MobileAds.instance.initialize();
@@ -69,6 +76,7 @@ class AdsService {
       );
     } on Object catch (error, stackTrace) {
       debugPrint('Ad SDK initialization failed: $error\n$stackTrace');
+      rewardedAdStatus.value = RewardedAdStatus.unavailable;
     }
   }
 
@@ -93,6 +101,7 @@ class AdsService {
       await _requestAdsIfAllowed();
     } on Object catch (error, stackTrace) {
       debugPrint('Could not read saved ad consent: $error\n$stackTrace');
+      rewardedAdStatus.value = RewardedAdStatus.unavailable;
     }
   }
 
@@ -105,7 +114,7 @@ class AdsService {
     } else {
       final ad = _rewardedAd;
       _rewardedAd = null;
-      rewardedAdReady.value = false;
+      rewardedAdStatus.value = RewardedAdStatus.unavailable;
       ad?.dispose();
       final interstitialAd = _interstitialAd;
       _interstitialAd = null;
@@ -146,7 +155,7 @@ class AdsService {
     final ad = _rewardedAd;
     if (ad == null || !_canRequestAds) return false;
     _rewardedAd = null;
-    rewardedAdReady.value = false;
+    rewardedAdStatus.value = RewardedAdStatus.loading;
 
     final completer = Completer<bool>();
     var earnedReward = false;
@@ -210,7 +219,13 @@ class AdsService {
     await completer.future;
   }
 
-  void _loadRewardedAd() {
+  void retryAds() {
+    if (!_canRequestAds) return;
+    _loadRewardedAd();
+    _loadInterstitialAd();
+  }
+
+  Future<void> _loadRewardedAd() async {
     if (!_isSupported ||
         !_canRequestAds ||
         _rewardedAd != null ||
@@ -218,33 +233,40 @@ class AdsService {
       return;
     }
     _rewardedAdLoading = true;
+    rewardedAdStatus.value = RewardedAdStatus.loading;
     final adUnitId =
         defaultTargetPlatform == TargetPlatform.iOS
             ? _iosRewardedUnitId
             : _androidRewardedUnitId;
-    RewardedAd.load(
-      adUnitId: adUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          _rewardedAdLoading = false;
-          if (!_canRequestAds) {
-            ad.dispose();
-            return;
-          }
-          _rewardedAd = ad;
-          rewardedAdReady.value = true;
-        },
-        onAdFailedToLoad: (error) {
-          _rewardedAdLoading = false;
-          rewardedAdReady.value = false;
-          debugPrint('Rewarded ad failed to load: $error');
-        },
-      ),
-    );
+    try {
+      await RewardedAd.load(
+        adUnitId: adUnitId,
+        request: const AdRequest(),
+        rewardedAdLoadCallback: RewardedAdLoadCallback(
+          onAdLoaded: (ad) {
+            _rewardedAdLoading = false;
+            if (!_canRequestAds) {
+              ad.dispose();
+              return;
+            }
+            _rewardedAd = ad;
+            rewardedAdStatus.value = RewardedAdStatus.ready;
+          },
+          onAdFailedToLoad: (error) {
+            _rewardedAdLoading = false;
+            rewardedAdStatus.value = RewardedAdStatus.unavailable;
+            debugPrint('Rewarded ad failed to load: $error');
+          },
+        ),
+      );
+    } on Object catch (error, stackTrace) {
+      _rewardedAdLoading = false;
+      rewardedAdStatus.value = RewardedAdStatus.unavailable;
+      debugPrint('Rewarded ad request failed: $error\n$stackTrace');
+    }
   }
 
-  void _loadInterstitialAd() {
+  Future<void> _loadInterstitialAd() async {
     if (!_isSupported ||
         !_canRequestAds ||
         _interstitialAd != null ||
@@ -256,23 +278,28 @@ class AdsService {
         defaultTargetPlatform == TargetPlatform.iOS
             ? _iosInterstitialUnitId
             : _androidInterstitialUnitId;
-    InterstitialAd.load(
-      adUnitId: adUnitId,
-      request: const AdRequest(),
-      adLoadCallback: InterstitialAdLoadCallback(
-        onAdLoaded: (ad) {
-          _interstitialAdLoading = false;
-          if (!_canRequestAds) {
-            ad.dispose();
-            return;
-          }
-          _interstitialAd = ad;
-        },
-        onAdFailedToLoad: (error) {
-          _interstitialAdLoading = false;
-          debugPrint('Interstitial ad failed to load: $error');
-        },
-      ),
-    );
+    try {
+      await InterstitialAd.load(
+        adUnitId: adUnitId,
+        request: const AdRequest(),
+        adLoadCallback: InterstitialAdLoadCallback(
+          onAdLoaded: (ad) {
+            _interstitialAdLoading = false;
+            if (!_canRequestAds) {
+              ad.dispose();
+              return;
+            }
+            _interstitialAd = ad;
+          },
+          onAdFailedToLoad: (error) {
+            _interstitialAdLoading = false;
+            debugPrint('Interstitial ad failed to load: $error');
+          },
+        ),
+      );
+    } on Object catch (error, stackTrace) {
+      _interstitialAdLoading = false;
+      debugPrint('Interstitial ad request failed: $error\n$stackTrace');
+    }
   }
 }

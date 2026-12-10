@@ -540,6 +540,7 @@ void main() {
     }
 
     expect(find.text('REVIVE?'), findsOneWidget);
+    expect(find.text('AD UNAVAILABLE'), findsOneWidget);
     expect(find.text('OPTIONAL · ONE REVIVE PER RUN'), findsOneWidget);
     await tester.tap(find.text('END RUN'));
     await tester.pump();
