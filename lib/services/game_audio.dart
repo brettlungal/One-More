@@ -84,10 +84,18 @@ class GameAudio {
 
   Future<AudioPool?> _createPool(String asset, {int minPlayers = 1}) async {
     try {
-      return await AudioPool.createFromAsset(
-        path: asset,
+      return await AudioPool.create(
+        source: AssetSource(asset),
         minPlayers: minPlayers,
         maxPlayers: 4,
+        audioContext:
+            !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                ? AudioContext(
+                  android: const AudioContextAndroid(
+                    audioFocus: AndroidAudioFocus.none,
+                  ),
+                )
+                : null,
       );
     } on Exception catch (error, stackTrace) {
       _reportAudioError('preloading $asset', error, stackTrace);
