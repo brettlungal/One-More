@@ -8,20 +8,27 @@ distance record.
 
 - Tap **Play**, then swipe upward on the playfield to jump. Longer upward
   swipes produce higher jumps, within a bounded range.
+- Swipe downward on the ground to slide under cyan overhead monsters. Their
+  glowing field is dangerous too; standing or jumping into it causes a hit.
+  A downward swipe in the air still uses a collected ground-slam charge instead.
 - Jumps have a short crouch, smooth rise and fall, and a squash on landing;
   the player stretches on takeoff and while moving through the air.
 - Pick **Endless** to chase your distance record or **60-second Sprint** for a
-  timed run. Difficulty increases over time, but obstacles stay individually
-  spaced far enough apart for a full jump and recovery.
+  timed run. Runs start with jumps, introduce sliding, then mix both actions in
+  increasingly varied sequences. Speed has a ceiling, but patterns continue to
+  develop after it is reached. Obstacles leave room to complete an action and
+  prepare for the next one.
 - Time jumps as an obstacle approaches to earn **Perfect** jumps. Chain perfect
   clears to build a combo and boost your score; missing the timing breaks the
   chain. Haptics and on-screen feedback call out clean timing and combo steps.
-- Blocks, spikes, and pillars vary in shape and height. A downward swipe uses
-  a collected ground-slam charge to descend quickly: landing on a block
-  destroys it for a reward and a small rebound, while slamming a spike ends the
-  run. Shields absorb a collision, and a mushroom grants five seconds of
-  invulnerability. Coin trails mark jump routes; later difficulty adds more
-  valuable bonus coins.
+- Horned smashers, pulsing spike beasts, coiled sentries, and three-eyed slide
+  monsters have distinct animated forms. A charged aerial ground slam descends
+  quickly: landing on a smasher destroys it for a reward and a small rebound,
+  while slamming a spike beast ends the run. Shields absorb a collision, and a
+  mushroom grants up to five seconds of invulnerability. Missing a slide
+  consumes the shield or reduces the remaining mushroom time, and gives no
+  obstacle points. Coin trails mark jump routes; later difficulty adds more
+  valuable bonus coins, some placed higher to reward riskier jumps.
 - The live run-coin counter combines distance earnings and collected coins, so
   players can see a second measure of progress before the run ends.
 - Coin pickups ding, while jumps, landings, and slams have distinct effects.

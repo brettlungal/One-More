@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_more/main.dart';
@@ -358,6 +360,330 @@ void main() {
 
     expect(tester.getTopLeft(player).dy, closeTo(groundTop, 2));
   });
+
+  testWidgets('down swipes slide on the ground, not in the air', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+    await _launchGame(tester);
+    await tester.tap(find.text('START RUN'));
+    await tester.pump();
+
+    final shape = find.byKey(const ValueKey('game-player-shape'));
+    await tester.timedDragFrom(
+      const Offset(400, 350),
+      const Offset(0, 80),
+      const Duration(milliseconds: 100),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<Transform>(shape).transform.storage[5],
+      closeTo(20 / 46, 0.001),
+    );
+
+    for (var frame = 0; frame < 70; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.timedDragFrom(
+      const Offset(400, 350),
+      const Offset(0, -100),
+      const Duration(milliseconds: 100),
+    );
+    for (var frame = 0; frame < 8; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.timedDragFrom(
+      const Offset(400, 350),
+      const Offset(0, 80),
+      const Duration(milliseconds: 100),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<Transform>(shape).transform.storage[5],
+      greaterThan(0.8),
+    );
+  });
+
+  testWidgets('a sprint introduces a monster that can be slid under', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Game(
+          progress: const PlayerProgress(),
+          challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+          mode: RunMode.sprint,
+          random: Random(3),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('START RUN'));
+    await tester.pump();
+
+    final acted = <Element>{};
+    var slidUnderMonster = false;
+    var clearedMonster = false;
+    int? scoreBeforeSlide;
+    for (var frame = 0; frame < 360; frame++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(find.byTooltip('Pause'), findsOneWidget);
+      final playerLeft =
+          tester.getTopLeft(find.byKey(const ValueKey('game-player'))).dx;
+      final obstacles = <(Element, Rect, bool)>[];
+      for (final type in ['block', 'spike', 'pillar', 'overhead']) {
+        final finder = find.byKey(ValueKey('game-obstacle-$type'));
+        for (var i = 0; i < finder.evaluate().length; i++) {
+          final item = finder.at(i);
+          final rect = tester.getRect(item);
+          if (rect.right > playerLeft) {
+            obstacles.add((item.evaluate().single, rect, type == 'overhead'));
+          }
+        }
+      }
+      if (obstacles.isEmpty) continue;
+      obstacles.sort((a, b) => a.$2.left.compareTo(b.$2.left));
+      final (element, rect, overhead) = obstacles.first;
+      final gap = rect.left - (playerLeft + 46);
+      if (gap <= (overhead ? 125 : 80) && !acted.contains(element)) {
+        acted.add(element);
+        await tester.dragFrom(
+          const Offset(20, 350),
+          Offset(0, overhead ? 100 : -140),
+        );
+        await tester.pump();
+      }
+      if (overhead && gap < 0 && rect.right > playerLeft) {
+        expect(find.text('SWIPE DOWN TO SLIDE'), findsOneWidget);
+        expect(find.byKey(const ValueKey('slide-obstacle-cue')), findsWidgets);
+        expect(
+          tester
+              .widget<Transform>(
+                find.byKey(const ValueKey('game-player-shape')),
+              )
+              .transform
+              .storage[5],
+          closeTo(20 / 46, 0.001),
+        );
+        slidUnderMonster = true;
+        scoreBeforeSlide ??= int.parse(
+          tester
+              .widget<Text>(find.textContaining(' OBSTACLES'))
+              .data!
+              .split(' ')
+              .first,
+        );
+      }
+      if (slidUnderMonster && !overhead) {
+        final score = int.parse(
+          tester
+              .widget<Text>(find.textContaining(' OBSTACLES'))
+              .data!
+              .split(' ')
+              .first,
+        );
+        expect(score, greaterThan(scoreBeforeSlide!));
+        clearedMonster = true;
+        break;
+      }
+    }
+    expect(slidUnderMonster, isTrue);
+    expect(clearedMonster, isTrue);
+  });
+
+  for (final jumpAtMonster in [false, true]) {
+    testWidgets(
+      'a slide monster punishes ${jumpAtMonster ? 'jumping' : 'standing'}',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Game(
+              progress: const PlayerProgress(),
+              challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+              mode: RunMode.sprint,
+              random: Random(3),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('START RUN'));
+        await tester.pump();
+
+        final acted = <Element>{};
+        var reachedDrone = false;
+        var hitDrone = false;
+        for (var frame = 0; frame < 360; frame++) {
+          await tester.pump(const Duration(milliseconds: 40));
+          final playerLeft =
+              tester.getTopLeft(find.byKey(const ValueKey('game-player'))).dx;
+          final obstacles = <(Element, Rect, bool)>[];
+          for (final type in ['block', 'spike', 'pillar', 'overhead']) {
+            final finder = find.byKey(ValueKey('game-obstacle-$type'));
+            for (var i = 0; i < finder.evaluate().length; i++) {
+              final item = finder.at(i);
+              final rect = tester.getRect(item);
+              if (rect.right > playerLeft) {
+                obstacles.add((
+                  item.evaluate().single,
+                  rect,
+                  type == 'overhead',
+                ));
+              }
+            }
+          }
+          if (obstacles.isEmpty) continue;
+          obstacles.sort((a, b) => a.$2.left.compareTo(b.$2.left));
+          final (element, rect, overhead) = obstacles.first;
+          final gap = rect.left - (playerLeft + 46);
+          if (gap <= 125 && !acted.contains(element)) {
+            acted.add(element);
+            if (overhead) {
+              reachedDrone = true;
+              expect(find.text('SHIELD READY'), findsNothing);
+              expect(
+                find.byKey(const ValueKey('slide-obstacle-cue')),
+                findsWidgets,
+              );
+            }
+            if (!overhead || jumpAtMonster) {
+              await tester.dragFrom(
+                const Offset(20, 350),
+                Offset(0, overhead ? -140 : -100),
+              );
+              await tester.pump();
+            }
+          }
+          if (reachedDrone && find.byTooltip('Pause').evaluate().isEmpty) {
+            hitDrone = true;
+            break;
+          }
+        }
+        expect(reachedDrone, isTrue);
+        expect(hitDrone, isTrue);
+      },
+    );
+  }
+
+  for (final mushroom in [false, true]) {
+    testWidgets(
+      '${mushroom ? 'a mushroom-protected' : 'a shielded'} missed slide shows the hit and earns no points',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Game(
+              progress: const PlayerProgress(),
+              challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+              mode: RunMode.sprint,
+              random: Random(mushroom ? 1 : 3),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.text('START RUN'));
+        await tester.pump();
+
+        final acted = <Element>{};
+        var awaitingHit = false;
+        var sawProtectedHit = false;
+        var clearedMonster = false;
+        String? scoreBefore;
+        double? mushroomBefore;
+        for (var frame = 0; frame < 800; frame++) {
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(find.byTooltip('Pause'), findsOneWidget);
+          final playerLeft =
+              tester.getTopLeft(find.byKey(const ValueKey('game-player'))).dx;
+          final obstacles = <(Element, Rect, bool)>[];
+          for (final type in ['block', 'spike', 'pillar', 'overhead']) {
+            final finder = find.byKey(ValueKey('game-obstacle-$type'));
+            for (var i = 0; i < finder.evaluate().length; i++) {
+              final item = finder.at(i);
+              final rect = tester.getRect(item);
+              if (rect.right > playerLeft) {
+                obstacles.add((
+                  item.evaluate().single,
+                  rect,
+                  type == 'overhead',
+                ));
+              }
+            }
+          }
+          if (obstacles.isEmpty) continue;
+          obstacles.sort((a, b) => a.$2.left.compareTo(b.$2.left));
+          final (element, rect, overhead) = obstacles.first;
+          final gap = rect.left - (playerLeft + 46);
+          if (gap <= (overhead || !mushroom ? 125 : 80) &&
+              !acted.contains(element)) {
+            acted.add(element);
+            final shielded = find.text('SHIELD READY').evaluate().isNotEmpty;
+            final mushroomBanner = find.byType(MushroomPowerupBanner);
+            final mushroomActive = mushroomBanner.evaluate().isNotEmpty;
+            if (overhead &&
+                (mushroom ? mushroomActive : shielded && !mushroomActive)) {
+              awaitingHit = true;
+              scoreBefore =
+                  tester.widget<Text>(find.textContaining(' OBSTACLES')).data;
+              if (mushroomActive) {
+                mushroomBefore =
+                    tester
+                        .widget<MushroomPowerupBanner>(mushroomBanner)
+                        .remainingSeconds;
+              }
+            } else {
+              await tester.dragFrom(
+                const Offset(20, 350),
+                Offset(0, overhead ? 100 : (mushroom ? -100 : -140)),
+              );
+              await tester.pump();
+            }
+          }
+          final feedback =
+              mushroom
+                  ? 'MISSED SLIDE · MUSHROOM TIME LOST'
+                  : 'MISSED SLIDE · SHIELD BROKEN';
+          if (awaitingHit && find.text(feedback).evaluate().isNotEmpty) {
+            if (mushroom && !sawProtectedHit) {
+              final banner = find.byType(MushroomPowerupBanner);
+              final remaining =
+                  banner.evaluate().isEmpty
+                      ? 0.0
+                      : tester
+                          .widget<MushroomPowerupBanner>(banner)
+                          .remainingSeconds;
+              expect(
+                remaining,
+                lessThanOrEqualTo(max(0, mushroomBefore! - 1.5)),
+              );
+            }
+            sawProtectedHit = true;
+          }
+          if (sawProtectedHit && !overhead) {
+            expect(
+              tester.widget<Text>(find.textContaining(' OBSTACLES')).data,
+              scoreBefore,
+            );
+            clearedMonster = true;
+            break;
+          }
+        }
+        expect(sawProtectedHit, isTrue);
+        expect(clearedMonster, isTrue);
+      },
+    );
+  }
 
   testWidgets('longer upward swipes produce higher jumps', (tester) async {
     final shortJumpHeight = await _measureJumpHeight(tester, 40);

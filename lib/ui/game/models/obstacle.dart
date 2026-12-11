@@ -1,4 +1,7 @@
-enum ObstacleType { block, spike, pillar }
+import 'dart:math' as math;
+import 'dart:ui';
+
+enum ObstacleType { block, spike, pillar, overhead }
 
 class Obstacle {
   Obstacle({
@@ -7,8 +10,10 @@ class Obstacle {
     this.type = ObstacleType.block,
     this.width = 24,
     this.height = 80,
+    this.animationPhase = 0,
     this.scored = false,
     this.perfectlyJumped = false,
+    this.hitPlayer = false,
   });
 
   double x;
@@ -16,6 +21,28 @@ class Obstacle {
   final ObstacleType type;
   final double width;
   final double height;
+  final double animationPhase;
   bool scored;
   bool perfectlyJumped;
+  bool hitPlayer;
+
+  double heightAt(double elapsed) =>
+      type == ObstacleType.spike
+          ? height * (0.85 + 0.15 * math.sin(elapsed * 3 + animationPhase))
+          : height;
+
+  double clearanceAt(double elapsed) =>
+      type == ObstacleType.overhead
+          ? 30 + 3 * math.sin(elapsed * 2 + animationPhase)
+          : 0;
+
+  Rect boundsAt(double floorY, double elapsed) {
+    final currentHeight = heightAt(elapsed);
+    return Rect.fromLTWH(
+      x,
+      floorY - clearanceAt(elapsed) - currentHeight,
+      width,
+      currentHeight,
+    );
+  }
 }

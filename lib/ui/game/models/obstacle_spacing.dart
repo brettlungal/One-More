@@ -1,14 +1,39 @@
 class ObstacleSpacing {
-  const ObstacleSpacing._();
+  double? _lastEnd;
 
-  static double minimumSafeGap({
+  bool canSpawn({
+    required double scrollDistance,
+    required double spawnX,
+    required double requiredGap,
+  }) {
+    final lastEnd = _lastEnd;
+    return lastEnd == null || scrollDistance + spawnX - lastEnd >= requiredGap;
+  }
+
+  void recordSpawn({
+    required double scrollDistance,
+    required double spawnX,
+    required double width,
+  }) {
+    _lastEnd = scrollDistance + spawnX + width;
+  }
+
+  void reset() {
+    _lastEnd = null;
+  }
+
+  static double actionGap({
     required double speed,
     required double maximumJumpVelocity,
     required double gravity,
     required double maximumRecovery,
+    required double jumpAnticipation,
+    required double slideDuration,
     required double playerSize,
   }) {
-    final maximumAirTime = 2 * maximumJumpVelocity / gravity;
-    return speed * (maximumAirTime + maximumRecovery) + playerSize;
+    final jumpTime =
+        2 * maximumJumpVelocity / gravity + maximumRecovery + jumpAnticipation;
+    final actionTime = jumpTime > slideDuration ? jumpTime : slideDuration;
+    return speed * (actionTime + 0.12) + playerSize;
   }
 }

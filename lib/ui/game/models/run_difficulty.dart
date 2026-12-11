@@ -22,5 +22,13 @@ class RunDifficulty {
   double get jumpRecovery =>
       mode == RunMode.sprint ? 0.10 + 0.22 * progress : 0.08 + 0.28 * progress;
 
+  bool get slidesUnlocked => elapsed >= (mode == RunMode.sprint ? 8 : 18);
+
+  double get patternProgress =>
+      ((elapsed - (mode == RunMode.sprint ? 8 : 18)) /
+              (mode == RunMode.sprint ? 52 : 162))
+          .clamp(0.0, 1.0)
+          .toDouble();
+
   int get level => 1 + (progress * 4).floor();
 }

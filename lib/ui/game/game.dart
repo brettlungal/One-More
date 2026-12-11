@@ -10,9 +10,11 @@ import '../../services/game_audio.dart';
 import '../core/ui/track_style.dart';
 import '../home/progress_store.dart';
 import 'models/obstacle.dart';
+import 'models/obstacle_patterns.dart';
 import 'models/obstacle_spacing.dart';
 import 'models/pickup.dart';
 import 'models/run_difficulty.dart';
+import 'widgets/obstacle_character.dart';
 import 'widgets/player_character.dart';
 import 'widgets/world_backdrop.dart';
 
@@ -40,11 +42,14 @@ class Game extends StatefulWidget {
     required this.progress,
     required this.challenge,
     required this.mode,
+    this.random,
   });
 
   final PlayerProgress progress;
   final DailyChallenge challenge;
   final RunMode mode;
+  @visibleForTesting
+  final Random? random;
 
   @override
   State<Game> createState() => _GameState();
@@ -56,8 +61,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   final List<Pickup> _pickups = [];
   final List<_TrailParticle> _trailParticles = [];
   final List<_JumpLaunchEffect> _launchEffects = [];
-  final Random _random = Random();
+  late final Random _random = widget.random ?? Random();
   final GameAudio _audio = GameAudio();
+  final ObstacleSpacing _spacing = ObstacleSpacing();
+  late ObstaclePatterns _patterns = ObstaclePatterns(_random);
 
   Duration _lastElapsed = Duration.zero;
   _GamePhase _phase = _GamePhase.ready;
@@ -78,6 +85,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   double _runElapsed = 0;
   double _distanceTravelled = 0;
   double _jumpRecoveryTime = 0;
+  double _slideTime = 0;
+  double _impactFeedbackTime = 0;
   int _score = 0;
   int _jumps = 0;
   int _perfectJumps = 0;
@@ -92,6 +101,9 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   bool _doubleRunCoins = false;
   bool _reviveAvailable = true;
   bool _isSlamming = false;
+  bool _slideIntroduced = false;
+  Obstacle? _slideTutorialObstacle;
+  String _impactFeedback = '';
 
   static const double _playerSize = 46;
   static const double _gravity = 1620;
@@ -101,6 +113,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   static const double _maximumJumpVelocity = 780;
   static const double _jumpAnticipationDuration = 0.075;
   static const double _landingSquashDuration = 0.18;
+  static const double _slideDuration = 1.05;
+  static const double _slideHeight = 20;
   static const double _mushroomDuration = 5;
   static const double _mushroomFlashDuration = 0.45;
 
@@ -127,6 +141,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
   bool get _dailyChallengeBonusAvailable =>
       widget.progress.lastDailyChallengeDate != widget.challenge.dateKey;
   (double, double) get _playerShapeScale {
+    if (_slideTime > 0) return (1, _slideHeight / _playerSize);
     if (_jumpAnticipation > 0) {
       final progress = 1 - _jumpAnticipation / _jumpAnticipationDuration;
       final squash = Curves.easeOutCubic.transform(progress);
@@ -242,9 +257,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
               obstacle.x < playerX + _playerSize &&
               obstacle.x + obstacle.width > playerX,
         );
+        if (!_obstacles.contains(_slideTutorialObstacle)) {
+          _slideTutorialObstacle = null;
+        }
         _playerLift = 0;
         _playerVelocity = 0;
         _jumpAnticipation = 0;
+        _slideTime = 0;
         _isSlamming = false;
         _trailParticles.clear();
         _launchEffects.clear();
@@ -287,6 +306,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       final speed = difficulty.speed;
       _distanceTravelled += speed * dt / 10;
       _jumpRecoveryTime = max(0, _jumpRecoveryTime - dt);
+      _slideTime = max(0, _slideTime - dt);
+      _impactFeedbackTime = max(0, _impactFeedbackTime - dt);
       _perfectFeedbackTime = max(0, _perfectFeedbackTime - dt);
       _invulnerabilityTime = max(0, _invulnerabilityTime - dt);
       _mushroomTime = max(0, _mushroomTime - dt);
@@ -339,8 +360,11 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
       _spawnAccumulator += dt;
       while (_spawnAccumulator >= difficulty.spawnInterval) {
+        if (!_spawnObstacle()) {
+          _spawnAccumulator = difficulty.spawnInterval;
+          break;
+        }
         _spawnAccumulator -= difficulty.spawnInterval;
-        _spawnObstacle();
       }
 
       if ((_trail.id != 'trail_none' || _effect.id == 'effect_flower') &&
@@ -381,8 +405,15 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         pickup.x -= speed * dt;
       }
 
-      final playerTop = floorY - _playerSize - _playerLift;
-      final playerBottom = playerTop + _playerSize;
+      final playerHeight = _slideTime > 0 ? _slideHeight : _playerSize;
+      final playerTop = floorY - playerHeight - _playerLift;
+      final playerBottom = playerTop + playerHeight;
+      final playerRect = Rect.fromLTWH(
+        playerX,
+        playerTop,
+        _playerSize,
+        playerHeight,
+      );
       final playerCenter = Offset(
         playerX + _playerSize / 2,
         floorY - _playerLift - _playerSize / 2,
@@ -392,35 +423,54 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
         final overlapsHorizontally =
             obstacle.x < playerX + _playerSize &&
             obstacle.x + obstacle.width > playerX;
-        final obstacleTop = floorY - obstacle.height;
+        final obstacleHeight = obstacle.heightAt(_runElapsed);
+        final obstacleRect = obstacle.boundsAt(floorY, _runElapsed);
+        final obstacleTop = obstacleRect.top;
         final crossesObstacleTop =
             playerBottom > obstacleTop && playerTop < obstacleTop;
         final overlapsObstacle =
-            obstacle.type == ObstacleType.spike
+            obstacle.type == ObstacleType.overhead || _slideTime > 0
+                ? playerRect.overlaps(obstacleRect)
+                : obstacle.type == ObstacleType.spike
                 ? _circleOverlapsSpike(
                   obstacle,
                   playerCenter,
                   playerRadius,
                   floorY,
+                  obstacleHeight,
                 )
                 : _circleOverlapsObstacle(
                   playerCenter,
                   playerRadius,
                   obstacle,
                   obstacleTop,
+                  obstacleHeight,
                 );
         if (overlapsHorizontally &&
             (overlapsObstacle ||
                 _isSlamming &&
                     obstacle.type == ObstacleType.block &&
                     crossesObstacleTop)) {
+          if (obstacle.type == ObstacleType.overhead && !obstacle.hitPlayer) {
+            obstacle.hitPlayer = true;
+            _combo = 0;
+            if (_mushroomTime > 0) {
+              _mushroomTime = max(0, _mushroomTime - 1.5);
+              _invulnerabilityTime = max(0.85, _mushroomTime);
+              _showImpactFeedback('MISSED SLIDE · MUSHROOM TIME LOST');
+            } else if (_invulnerabilityTime > 0) {
+              _showImpactFeedback('MISSED SLIDE · NO POINTS');
+            } else if (_shieldCharges > 0) {
+              _showImpactFeedback('MISSED SLIDE · SHIELD BROKEN');
+            }
+          }
           if (_isSlamming &&
               _playerVelocity <= 0 &&
               obstacle.type == ObstacleType.block &&
               crossesObstacleTop) {
             _obstacles.remove(obstacle);
             _isSlamming = false;
-            _playerLift = obstacle.height;
+            _playerLift = obstacleHeight;
             _playerVelocity = 250;
             _score += 2;
             _pickupCoins += 3;
@@ -451,6 +501,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
 
         if (!obstacle.scored && obstacle.x + obstacle.width < playerX) {
           obstacle.scored = true;
+          if (obstacle.hitPlayer) continue;
           if (obstacle.perfectlyJumped) {
             _perfectJumps++;
             _combo++;
@@ -513,6 +564,11 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       }
 
       _obstacles.removeWhere((obstacle) => obstacle.x + obstacle.width < 0);
+      final tutorialObstacle = _slideTutorialObstacle;
+      if (tutorialObstacle != null &&
+          tutorialObstacle.x + tutorialObstacle.width < playerX) {
+        _slideTutorialObstacle = null;
+      }
       _pickups.removeWhere((pickup) => pickup.collected || pickup.x < -32);
       if (_phase == _GamePhase.running && _sprintFinished) {
         _phase = _GamePhase.finished;
@@ -522,76 +578,103 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     if (_phase != _GamePhase.running) unawaited(_audio.pauseMusic());
   }
 
-  void _spawnObstacle() {
-    if (_screenWidth <= 0) return;
+  void _showImpactFeedback(String message) {
+    _impactFeedback = message;
+    _impactFeedbackTime = 2;
+  }
+
+  bool _spawnObstacle() {
+    if (_screenWidth <= 0) return false;
     final speed = _worldScrollSpeed;
     final x = _screenWidth + 24;
-    final latestObstacle = _obstacles.fold<Obstacle?>(
-      null,
-      (latest, obstacle) =>
-          latest == null || obstacle.x > latest.x ? obstacle : latest,
+    final scrollDistance = _distanceTravelled * 10;
+    final requiredGap = ObstacleSpacing.actionGap(
+      speed: speed,
+      maximumJumpVelocity: _maximumJumpVelocity,
+      gravity: _gravity,
+      maximumRecovery: 0.36,
+      jumpAnticipation: _jumpAnticipationDuration,
+      slideDuration: _slideDuration,
+      playerSize: _playerSize,
     );
-    if (latestObstacle != null) {
-      final availableGap = x - (latestObstacle.x + latestObstacle.width);
-      final requiredGap = ObstacleSpacing.minimumSafeGap(
-        speed: speed,
-        maximumJumpVelocity: _maximumJumpVelocity,
-        gravity: _gravity,
-        maximumRecovery: 0.36,
-        playerSize: _playerSize,
-      );
-      if (availableGap < requiredGap) return;
+    if (!_spacing.canSpawn(
+      scrollDistance: scrollDistance,
+      spawnX: x,
+      requiredGap: requiredGap,
+    )) {
+      return false;
     }
 
     final progress = _difficulty.progress;
-    final type = _randomObstacleType(progress);
+    final action = _patterns.next(_difficulty);
+    final type =
+        action == ObstacleAction.slide
+            ? ObstacleType.overhead
+            : _randomObstacleType(progress);
     final height = _randomObstacleHeight(type, progress);
     final width = _randomObstacleWidth(type);
-    _obstacles.add(
-      Obstacle(x: x, y: 0, type: type, height: height, width: width),
+    final obstacle = Obstacle(
+      x: x,
+      y: 0,
+      type: type,
+      height: height,
+      width: width,
+      animationPhase: _random.nextDouble() * 2 * pi,
+    );
+    _obstacles.add(obstacle);
+    _spacing.recordSpawn(
+      scrollDistance: scrollDistance,
+      spawnX: x,
+      width: width,
     );
     _spawnCount++;
+    if (type == ObstacleType.overhead && !_slideIntroduced) {
+      _slideIntroduced = true;
+      _slideTutorialObstacle = obstacle;
+    }
 
     final floorY = _screenHeight - 102;
-    if (_random.nextDouble() < 0.32 + progress * 0.25) {
+    if (type != ObstacleType.overhead &&
+        _random.nextDouble() < 0.32 + progress * 0.25) {
       for (var index = 0; index < 3; index++) {
         final arc = sin(index / 2 * pi);
         final isBonus = _random.nextDouble() < _difficulty.bonusCoinChance;
+        final riskyBonus =
+            isBonus && index == 1 && _difficulty.patternProgress >= 0.25;
         _pickups.add(
           Pickup(
             x: x + width / 2 + index * 30,
-            y: floorY - max(105.0, height + 48) - arc * 24,
+            y:
+                floorY -
+                Pickup.coinHeight(
+                  obstacleHeight: height,
+                  arc: arc,
+                  risky: riskyBonus,
+                ),
             type: isBonus ? PickupType.bonusCoin : PickupType.coin,
           ),
         );
       }
     }
 
+    final powerupY =
+        type == ObstacleType.overhead
+            ? floorY - 20
+            : floorY - max(140.0, height + 58);
     if (_spawnCount % 7 == 0) {
       _pickups.add(
-        Pickup(
-          x: x + width + 34,
-          y: floorY - max(140.0, height + 58),
-          type: PickupType.mushroom,
-        ),
+        Pickup(x: x + width + 34, y: powerupY, type: PickupType.mushroom),
       );
     } else if (_spawnCount % 6 == 0) {
       _pickups.add(
-        Pickup(
-          x: x + width + 34,
-          y: floorY - max(140.0, height + 58),
-          type: PickupType.groundSlam,
-        ),
+        Pickup(x: x + width + 34, y: powerupY, type: PickupType.groundSlam),
       );
     } else if (_spawnCount % 5 == 0) {
       _pickups.add(
-        Pickup(
-          x: x + width + 34,
-          y: floorY - max(140.0, height + 58),
-          type: PickupType.shield,
-        ),
+        Pickup(x: x + width + 34, y: powerupY, type: PickupType.shield),
       );
     }
+    return true;
   }
 
   ObstacleType _randomObstacleType(double progress) {
@@ -607,14 +690,16 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       ObstacleType.block => (38.0, 58.0 + progress * 22),
       ObstacleType.spike => (42.0, 62.0 + progress * 32),
       ObstacleType.pillar => (50.0, 72.0 + progress * 40),
+      ObstacleType.overhead => (240.0, 240.0),
     };
     return minimum + _random.nextDouble() * (maximum - minimum);
   }
 
   double _randomObstacleWidth(ObstacleType type) => switch (type) {
-    ObstacleType.block => 26 + _random.nextDouble() * 16,
-    ObstacleType.spike => 38 + _random.nextDouble() * 14,
-    ObstacleType.pillar => 25 + _random.nextDouble() * 12,
+    ObstacleType.block => 42 + _random.nextDouble() * 16,
+    ObstacleType.spike => 46 + _random.nextDouble() * 14,
+    ObstacleType.pillar => 38 + _random.nextDouble() * 12,
+    ObstacleType.overhead => 76 + _random.nextDouble() * 16,
   };
 
   bool _circleOverlapsObstacle(
@@ -622,12 +707,13 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     double radius,
     Obstacle obstacle,
     double obstacleTop,
+    double obstacleHeight,
   ) {
     final rect = Rect.fromLTWH(
       obstacle.x,
       obstacleTop,
       obstacle.width,
-      obstacle.height,
+      obstacleHeight,
     );
     final cleanEdges = _obstacleStyle.id == 'obstacle_gilded';
     final cornerRadius = cleanEdges ? 3.0 : 8.0;
@@ -643,6 +729,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       ),
       ObstacleType.spike =>
         throw StateError('Triangle collisions use their own hit test.'),
+      ObstacleType.overhead =>
+        throw StateError('Overhead collisions use a rectangular hit test.'),
     };
     return shape.inflate(radius).contains(center);
   }
@@ -652,11 +740,12 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     Offset center,
     double radius,
     double floorY,
+    double obstacleHeight,
   ) {
     final left = Offset(obstacle.x, floorY);
     final apex = Offset(
       obstacle.x + obstacle.width / 2,
-      floorY - obstacle.height,
+      floorY - obstacleHeight,
     );
     final right = Offset(obstacle.x + obstacle.width, floorY);
     final first = _cross(center, left, apex);
@@ -714,7 +803,11 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     if (swipeDistance >= _minimumSwipeDistance) {
       _jump(swipeDistance);
     } else if (swipeDistance <= -_minimumSwipeDistance) {
-      _groundSlam();
+      if (_playerLift > 0 || _playerVelocity > 0) {
+        _groundSlam();
+      } else {
+        _slide();
+      }
     }
   }
 
@@ -723,6 +816,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     if (_phase != _GamePhase.running ||
         _playerLift > 0 ||
         _jumpAnticipation > 0 ||
+        _slideTime > 0 ||
         _jumpRecoveryTime > 0) {
       return;
     }
@@ -751,7 +845,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
             ? double.infinity
             : upcoming.x - (playerX + _playerSize);
     final secondsToObstacle = distance / speed;
-    final isPerfect = secondsToObstacle >= 0.22 && secondsToObstacle <= 0.62;
+    final isPerfect =
+        upcoming?.type != ObstacleType.overhead &&
+        secondsToObstacle >= 0.22 &&
+        secondsToObstacle <= 0.62;
     if (isPerfect) {
       upcoming!.perfectlyJumped = true;
       _perfectFeedbackTime = 0.8;
@@ -779,6 +876,16 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
     unawaited(_audio.playJump());
   }
 
+  void _slide() {
+    if (_phase != _GamePhase.running) return;
+    setState(() {
+      _slideTime = _slideDuration;
+      _jumpAnticipation = 0;
+      _landingSquashTime = 0;
+    });
+    HapticFeedback.lightImpact();
+  }
+
   void _groundSlam() {
     if (_phase == _GamePhase.running &&
         _slamCharges > 0 &&
@@ -801,6 +908,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _obstacles.clear();
       _pickups.clear();
       _spawnAccumulator = 0;
+      _spacing.reset();
       _playerLift = 0;
       _playerVelocity = 0;
       _trailParticles.clear();
@@ -817,6 +925,9 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _runElapsed = 0;
       _distanceTravelled = 0;
       _jumpRecoveryTime = 0;
+      _slideTime = 0;
+      _impactFeedbackTime = 0;
+      _impactFeedback = '';
       _score = 0;
       _jumps = 0;
       _perfectJumps = 0;
@@ -829,6 +940,9 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
       _doubleRunCoins = false;
       _reviveAvailable = true;
       _isSlamming = false;
+      _slideIntroduced = false;
+      _slideTutorialObstacle = null;
+      _patterns = ObstaclePatterns(_random);
       _phase = _GamePhase.running;
     });
     unawaited(_audio.startMusic());
@@ -971,8 +1085,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                     left: 20,
                     child: _StatusPill(
                       icon: Icons.bolt_rounded,
-                      label:
-                          '${(_difficulty.progress * 100).round()}% DIFFICULTY',
+                      label: '${(_difficulty.progress * 100).round()}% SPEED',
                       color: skinColor,
                     ),
                   ),
@@ -981,7 +1094,7 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                     right: 20,
                     child: const _StatusPill(
                       icon: Icons.north_rounded,
-                      label: 'UP JUMP · SLAM WHEN READY',
+                      label: 'UP JUMP · DOWN SLIDE',
                       color: Color(0xFF9BA7C0),
                     ),
                   ),
@@ -1053,6 +1166,40 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                         color: Color(0xFFFFC857),
                       ),
                     ),
+                  if (_slideTutorialObstacle != null &&
+                      _phase == _GamePhase.running)
+                    Positioned(
+                      top: 220,
+                      left: 0,
+                      right: 0,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: _StatusPill(
+                            icon: Icons.south_rounded,
+                            label: 'SWIPE DOWN TO SLIDE',
+                            color: TrackStyle.cyan,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (_impactFeedbackTime > 0)
+                    Positioned(
+                      top: 370,
+                      left: 16,
+                      right: 16,
+                      child: IgnorePointer(
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: _StatusPill(
+                              icon: Icons.warning_amber_rounded,
+                              label: _impactFeedback,
+                              color: TrackStyle.amber,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     top: floorY,
                     left: 0,
@@ -1064,11 +1211,12 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                   ),
                   for (final obstacle in _obstacles)
                     Positioned(
+                      key: ObjectKey(obstacle),
                       left: obstacle.x,
-                      top: floorY - obstacle.height,
+                      top: obstacle.boundsAt(floorY, _runElapsed).top,
                       child: Container(
                         width: obstacle.width,
-                        height: obstacle.height,
+                        height: obstacle.heightAt(_runElapsed),
                         decoration: BoxDecoration(
                           boxShadow: [
                             BoxShadow(
@@ -1082,14 +1230,23 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                         ),
                         child: CustomPaint(
                           key: ValueKey('game-obstacle-${obstacle.type.name}'),
-                          painter: _ObstaclePainter(
+                          painter: ObstacleCharacterPainter(
                             type: obstacle.type,
                             color: _obstacleStyle.color,
                             cleanEdges: _obstacleStyle.id == 'obstacle_gilded',
+                            elapsed: _runElapsed + obstacle.animationPhase,
                           ),
                         ),
                       ),
                     ),
+                  for (final obstacle in _obstacles)
+                    if (obstacle.type == ObstacleType.overhead)
+                      Positioned(
+                        left: obstacle.x - 12,
+                        top: floorY - obstacle.clearanceAt(_runElapsed) - 138,
+                        width: obstacle.width + 24,
+                        child: const IgnorePointer(child: _SlideObstacleCue()),
+                      ),
                   for (final pickup in _pickups)
                     if (!pickup.collected)
                       Positioned(
@@ -1226,7 +1383,10 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                   if (_hat.id != 'hat_none')
                     Positioned(
                       left: playerX - 2,
-                      top: playerTop - 25,
+                      top:
+                          playerTop -
+                          25 +
+                          (_slideTime > 0 ? _playerSize - _slideHeight : 0),
                       child: CustomPaint(
                         key: ValueKey('player-hat-${_hat.id}'),
                         size: const Size(50, 34),
@@ -1268,7 +1428,8 @@ class _GameState extends State<Game> with SingleTickerProviderStateMixin {
                       accent: skinColor,
                       primaryLabel: 'START RUN',
                       onPrimary: _start,
-                      footer: 'UP TO JUMP · DOWN TO SLAM AFTER A SLAM PICKUP',
+                      footer:
+                          'UP: JUMP · DOWN: SLIDE\nDOWN IN AIR: SLAM WITH A PICKUP',
                     ),
                   if (_phase == _GamePhase.paused)
                     _OverlayCard(
@@ -1510,6 +1671,39 @@ class _MushroomAuraPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MushroomAuraPainter oldDelegate) =>
       elapsed != oldDelegate.elapsed;
+}
+
+class _SlideObstacleCue extends StatelessWidget {
+  const _SlideObstacleCue();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: const ValueKey('slide-obstacle-cue'),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    decoration: BoxDecoration(
+      color: const Color(0xEE101B2A),
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: TrackStyle.cyan, width: 1.5),
+    ),
+    child: const FittedBox(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.south_rounded, color: TrackStyle.cyan, size: 18),
+          SizedBox(width: 3),
+          Text(
+            'SLIDE',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 class _StatusPill extends StatelessWidget {
@@ -2068,64 +2262,4 @@ class _JumpTrailPainter extends CustomPainter {
       effectId != oldDelegate.effectId ||
       color != oldDelegate.color ||
       opacity != oldDelegate.opacity;
-}
-
-class _ObstaclePainter extends CustomPainter {
-  const _ObstaclePainter({
-    required this.type,
-    required this.color,
-    required this.cleanEdges,
-  });
-
-  final ObstacleType type;
-  final Color color;
-  final bool cleanEdges;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    switch (type) {
-      case ObstacleType.block:
-        final radius = cleanEdges ? 3.0 : 9.0;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
-          paint,
-        );
-      case ObstacleType.spike:
-        final spike =
-            Path()
-              ..moveTo(0, size.height)
-              ..lineTo(size.width / 2, 0)
-              ..lineTo(size.width, size.height)
-              ..close();
-        canvas.drawPath(spike, paint);
-        canvas.drawLine(
-          Offset(size.width / 2, size.height * 0.22),
-          Offset(size.width / 2, size.height * 0.72),
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.24)
-            ..strokeWidth = 2,
-        );
-      case ObstacleType.pillar:
-        final radius = cleanEdges ? 3.0 : 8.0;
-        canvas.drawRRect(
-          RRect.fromRectAndCorners(
-            Offset.zero & size,
-            topLeft: Radius.circular(radius),
-            topRight: Radius.circular(radius),
-          ),
-          paint,
-        );
-        canvas.drawRect(
-          Rect.fromLTWH(0, size.height * 0.12, size.width, 3),
-          Paint()..color = Colors.white.withValues(alpha: 0.24),
-        );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ObstaclePainter oldDelegate) =>
-      type != oldDelegate.type ||
-      color != oldDelegate.color ||
-      cleanEdges != oldDelegate.cleanEdges;
 }
