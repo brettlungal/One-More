@@ -154,6 +154,65 @@ void main() {
     expect(restored.unlockedCosmeticIds, contains('hat_none'));
   });
 
+  test('legacy progress gains the free default character', () {
+    final legacy =
+        const PlayerProgress().toJson()..remove('equippedCharacterId');
+    legacy['unlockedCosmeticIds'] = [
+      'trail_none',
+      'effect_spark',
+      'obstacle_classic',
+      'world_midnight',
+      'hat_none',
+    ];
+    final restored = PlayerProgress.fromJson(legacy);
+    expect(restored.equippedCharacterId, 'character_bloop');
+    expect(restored.unlockedCosmeticIds, contains('character_bloop'));
+  });
+
+  test(
+    'character purchases persist across rewards and other cosmetics',
+    () async {
+      const progress = PlayerProgress(coins: 400, bestDistanceMeters: 300);
+      final purchased = await ProgressStore.buyOrEquipCosmetic(
+        progress,
+        'character_ziggy',
+      );
+      expect(purchased.coins, 250);
+      expect(purchased.equippedCharacterId, 'character_ziggy');
+      expect(purchased.unlockedCosmeticIds, contains('character_ziggy'));
+      expect(await ProgressStore.load(), purchased);
+
+      final withSkin = await ProgressStore.buyOrEquip(purchased, 'ice');
+      expect(withSkin.equippedCharacterId, 'character_ziggy');
+      expect(withSkin.bestDistanceMeters, 300);
+      final withHat = await ProgressStore.buyOrEquipCosmetic(
+        withSkin,
+        'hat_party',
+      );
+      expect(withHat.equippedCharacterId, 'character_ziggy');
+      expect(withHat.bestDistanceMeters, 300);
+      final afterRun = await ProgressStore.completeRun(
+        withHat,
+        0,
+        challenge: DailyChallenge.forDate(DateTime(2026, 1, 1)),
+      );
+      expect(afterRun.progress.equippedCharacterId, 'character_ziggy');
+      expect(afterRun.progress.bestDistanceMeters, 300);
+      expect(await ProgressStore.load(), afterRun.progress);
+    },
+  );
+
+  test('an unaffordable character remains locked', () async {
+    await expectLater(
+      ProgressStore.buyOrEquipCosmetic(
+        const PlayerProgress(coins: 149),
+        'character_ziggy',
+      ),
+      throwsA(isA<StateError>()),
+    );
+    expect(await ProgressStore.load(), const PlayerProgress());
+  });
+
   test('achievement milestone rewards are only awarded once', () async {
     final challenge = DailyChallenge.forDate(DateTime(2026, 1, 1));
     final firstRun = await ProgressStore.completeRun(

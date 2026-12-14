@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../services/ads_service.dart';
 import '../game/game.dart';
+import '../game/widgets/player_character.dart';
 import '../core/ui/track_style.dart';
 import 'progress_store.dart';
 import 'widgets/pulse.dart';
@@ -23,17 +24,13 @@ class _HomeState extends State<Home> {
     _progressFuture = ProgressStore.load();
   }
 
-  Future<void> _play(
-    PlayerProgress progress,
-    DailyChallenge challenge,
-    RunMode mode,
-  ) async {
+  Future<void> _play(PlayerProgress progress, DailyChallenge challenge) async {
     final result = await Navigator.of(context).push<RunResult>(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
         pageBuilder:
             (context, animation, secondaryAnimation) =>
-                Game(progress: progress, challenge: challenge, mode: mode),
+                Game(progress: progress, challenge: challenge),
         transitionsBuilder:
             (context, animation, secondaryAnimation, child) =>
                 FadeTransition(opacity: animation, child: child),
@@ -140,21 +137,6 @@ class _HomeState extends State<Home> {
                   : null,
         ),
   );
-
-  Future<void> _chooseModeAndPlay(
-    PlayerProgress progress,
-    DailyChallenge challenge,
-  ) async {
-    final mode = await showModalBottomSheet<RunMode>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const _RunModeSheet(),
-    );
-    if (!mounted || mode == null) return;
-    await _play(progress, challenge, mode);
-  }
 
   Future<void> _openShop(PlayerProgress progress) async {
     await showModalBottomSheet<void>(
@@ -267,6 +249,7 @@ class _HomeState extends State<Home> {
                           trail: CosmeticItem.byId(progress.equippedTrailId),
                           effect: CosmeticItem.byId(progress.equippedEffectId),
                           hat: CosmeticItem.byId(progress.equippedHatId),
+                          characterId: progress.equippedCharacterId,
                         ),
                         SizedBox(height: compact ? 4 : 8),
                         _RecordCard(
@@ -292,8 +275,7 @@ class _HomeState extends State<Home> {
                         ),
                         SizedBox(height: compact ? 8 : 12),
                         FilledButton(
-                          onPressed:
-                              () => _chooseModeAndPlay(progress, challenge),
+                          onPressed: () => _play(progress, challenge),
                           style: FilledButton.styleFrom(
                             backgroundColor: TrackStyle.coral,
                             foregroundColor: TrackStyle.ink,
@@ -630,114 +612,6 @@ class _DailyChallengeCard extends StatelessWidget {
       ],
     ),
   );
-}
-
-class _RunModeSheet extends StatelessWidget {
-  const _RunModeSheet();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-    ),
-    decoration: const BoxDecoration(color: TrackStyle.panel),
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: const BoxDecoration(color: TrackStyle.quiet),
-            ),
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'CHOOSE YOUR MODE',
-            textAlign: TextAlign.center,
-            style: TrackStyle.display,
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Two ways to chase your next best run.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: TrackStyle.muted, fontSize: 12),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _RunModeTile(
-                  mode: RunMode.endless,
-                  onPressed: () => Navigator.of(context).pop(RunMode.endless),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _RunModeTile(
-                  mode: RunMode.sprint,
-                  onPressed: () => Navigator.of(context).pop(RunMode.sprint),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-class _RunModeTile extends StatelessWidget {
-  const _RunModeTile({required this.mode, required this.onPressed});
-
-  final RunMode mode;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final isSprint = mode == RunMode.sprint;
-    final accent = isSprint ? TrackStyle.cyan : TrackStyle.amber;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        key: ValueKey('mode-${mode.name}'),
-        onTap: onPressed,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: accent, width: 2)),
-          ),
-          child: Column(
-            children: [
-              Icon(
-                isSprint ? Icons.timer_rounded : Icons.all_inclusive_rounded,
-                color: accent,
-                size: 20,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isSprint ? '60-SECOND SPRINT' : 'ENDLESS',
-                style: TextStyle(
-                  color: accent,
-                  fontFamily: 'BarlowCondensed',
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                isSprint ? 'Beat the clock' : 'Chase your record',
-                style: const TextStyle(color: TrackStyle.muted, fontSize: 10),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _CollectionSheet extends StatelessWidget {
@@ -1446,6 +1320,7 @@ class _SkinShopState extends State<_SkinShop> {
         .map((item) {
           final unlocked = _progress.unlockedCosmeticIds.contains(item.id);
           return _ShopItemTile(
+            key: ValueKey('shop-item-${item.id}'),
             id: item.id,
             name: item.name,
             description:
@@ -1454,6 +1329,19 @@ class _SkinShopState extends State<_SkinShop> {
                     : item.description,
             color: item.color,
             icon: item.icon,
+            preview:
+                category == CosmeticCategory.character
+                    ? PlayerBall(
+                      size: 32,
+                      color: _progress.equippedSkin.color,
+                      characterId: item.id,
+                      effectIcon:
+                          CosmeticItem.byId(_progress.equippedEffectId).icon,
+                      glowColor: Colors.transparent,
+                      glowBlurRadius: 0,
+                      glowSpreadRadius: 0,
+                    )
+                    : null,
             price: item.price,
             requiredStreak: item.streakDays,
             coins: _progress.coins,
@@ -1539,16 +1427,19 @@ class _SkinShopState extends State<_SkinShop> {
                         ),
                       ),
                     ),
-                    child: Text(
-                      _shopCategories[index],
-                      maxLines: 1,
-                      style: TrackStyle.label.copyWith(
-                        color:
-                            _selectedCategory == index
-                                ? TrackStyle.chalk
-                                : TrackStyle.muted,
-                        fontSize: 11,
-                        letterSpacing: 0.3,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _shopCategories[index],
+                        maxLines: 1,
+                        style: TrackStyle.label.copyWith(
+                          color:
+                              _selectedCategory == index
+                                  ? TrackStyle.chalk
+                                  : TrackStyle.muted,
+                          fontSize: 11,
+                          letterSpacing: 0.3,
+                        ),
                       ),
                     ),
                   ),
@@ -1576,15 +1467,18 @@ const _shopCategories = [
   'BLOCKS',
   'WORLDS',
   'HATS',
+  'BUDDY',
 ];
 
 class _ShopItemTile extends StatelessWidget {
   const _ShopItemTile({
+    super.key,
     required this.id,
     required this.name,
     required this.description,
     required this.color,
     required this.icon,
+    this.preview,
     required this.price,
     this.requiredStreak = 0,
     required this.coins,
@@ -1599,6 +1493,7 @@ class _ShopItemTile extends StatelessWidget {
   final String description;
   final Color color;
   final IconData icon;
+  final Widget? preview;
   final int price;
   final int requiredStreak;
   final int coins;
@@ -1634,7 +1529,7 @@ class _ShopItemTile extends StatelessWidget {
               color: color.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(4),
             ),
-            child: Icon(icon, color: color, size: 22),
+            child: Center(child: preview ?? Icon(icon, color: color, size: 22)),
           ),
           const SizedBox(width: 12),
           Expanded(

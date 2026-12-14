@@ -38,7 +38,7 @@ class PlayerSkin {
   static PlayerSkin byId(String id) => all.firstWhere((skin) => skin.id == id);
 }
 
-enum CosmeticCategory { trail, effect, obstacle, world, hat }
+enum CosmeticCategory { trail, effect, obstacle, world, hat, character }
 
 class CosmeticItem {
   const CosmeticItem({
@@ -62,6 +62,33 @@ class CosmeticItem {
   final int streakDays;
 
   static const all = [
+    CosmeticItem(
+      id: 'character_bloop',
+      name: 'Bloop',
+      description: 'A cheerful little runner.',
+      category: CosmeticCategory.character,
+      color: Color(0xFFFF8EC7),
+      icon: Icons.face_rounded,
+      price: 0,
+    ),
+    CosmeticItem(
+      id: 'character_ziggy',
+      name: 'Ziggy',
+      description: 'A spirited, pointy-eared pal.',
+      category: CosmeticCategory.character,
+      color: Color(0xFFFFC857),
+      icon: Icons.pets_rounded,
+      price: 150,
+    ),
+    CosmeticItem(
+      id: 'character_orbit',
+      name: 'Orbit',
+      description: 'A curious little space explorer.',
+      category: CosmeticCategory.character,
+      color: Color(0xFF61DDF5),
+      icon: Icons.smart_toy_rounded,
+      price: 240,
+    ),
     CosmeticItem(
       id: 'hat_none',
       name: 'No Hat',
@@ -476,8 +503,6 @@ class DailyChallenge {
   ];
 }
 
-enum RunMode { endless, sprint }
-
 class PlayerProgress {
   const PlayerProgress({
     this.coins = 0,
@@ -490,12 +515,14 @@ class PlayerProgress {
     this.equippedObstacleId = 'obstacle_classic',
     this.equippedWorldId = 'world_midnight',
     this.equippedHatId = 'hat_none',
+    this.equippedCharacterId = 'character_bloop',
     this.unlockedCosmeticIds = const [
       'trail_none',
       'effect_spark',
       'obstacle_classic',
       'world_midnight',
       'hat_none',
+      'character_bloop',
     ],
     this.totalRuns = 0,
     this.totalJumps = 0,
@@ -516,6 +543,7 @@ class PlayerProgress {
   final String equippedObstacleId;
   final String equippedWorldId;
   final String equippedHatId;
+  final String equippedCharacterId;
   final List<String> unlockedCosmeticIds;
   final int totalRuns;
   final int totalJumps;
@@ -544,6 +572,7 @@ class PlayerProgress {
     CosmeticCategory.obstacle => equippedObstacleId,
     CosmeticCategory.world => equippedWorldId,
     CosmeticCategory.hat => equippedHatId,
+    CosmeticCategory.character => equippedCharacterId,
   };
 
   Map<String, Object?> toJson() => {
@@ -557,6 +586,7 @@ class PlayerProgress {
     'equippedObstacleId': equippedObstacleId,
     'equippedWorldId': equippedWorldId,
     'equippedHatId': equippedHatId,
+    'equippedCharacterId': equippedCharacterId,
     'unlockedCosmeticIds': unlockedCosmeticIds,
     'totalRuns': totalRuns,
     'totalJumps': totalJumps,
@@ -593,6 +623,7 @@ class PlayerProgress {
         'world_midnight',
       ]),
       'hat_none',
+      'character_bloop',
     }.toList(growable: false);
     final equipped = {
       CosmeticCategory.trail: ProgressStore._readString(
@@ -614,6 +645,10 @@ class PlayerProgress {
       CosmeticCategory.hat: ProgressStore._readString(
         json['equippedHatId'],
         'hat_none',
+      ),
+      CosmeticCategory.character: ProgressStore._readString(
+        json['equippedCharacterId'],
+        'character_bloop',
       ),
     };
     final totalRuns = ProgressStore._readNonNegativeInt(json['totalRuns'], 0);
@@ -675,6 +710,7 @@ class PlayerProgress {
       equippedObstacleId: equipped[CosmeticCategory.obstacle]!,
       equippedWorldId: equipped[CosmeticCategory.world]!,
       equippedHatId: equipped[CosmeticCategory.hat]!,
+      equippedCharacterId: equipped[CosmeticCategory.character]!,
       unlockedCosmeticIds: List.unmodifiable(unlockedCosmetics),
       totalRuns: totalRuns,
       totalJumps: totalJumps,
@@ -700,6 +736,7 @@ class PlayerProgress {
           equippedObstacleId == other.equippedObstacleId &&
           equippedWorldId == other.equippedWorldId &&
           equippedHatId == other.equippedHatId &&
+          equippedCharacterId == other.equippedCharacterId &&
           listEquals(unlockedCosmeticIds, other.unlockedCosmeticIds) &&
           totalRuns == other.totalRuns &&
           totalJumps == other.totalJumps &&
@@ -721,6 +758,7 @@ class PlayerProgress {
     equippedObstacleId,
     equippedWorldId,
     equippedHatId,
+    equippedCharacterId,
     Object.hashAll(unlockedCosmeticIds),
     totalRuns,
     totalJumps,
@@ -895,6 +933,7 @@ class ProgressStore {
       equippedObstacleId: progress.equippedObstacleId,
       equippedWorldId: progress.equippedWorldId,
       equippedHatId: progress.equippedHatId,
+      equippedCharacterId: progress.equippedCharacterId,
       unlockedCosmeticIds: unlockedCosmetics,
       totalRuns: progress.totalRuns + 1,
       totalJumps: progress.totalJumps + jumps,
@@ -972,6 +1011,7 @@ class ProgressStore {
     final updated = PlayerProgress(
       coins: unlocked ? progress.coins : progress.coins - skin.price,
       bestScore: progress.bestScore,
+      bestDistanceMeters: progress.bestDistanceMeters,
       equippedSkinId: skinId,
       unlockedSkinIds:
           unlocked
@@ -982,6 +1022,7 @@ class ProgressStore {
       equippedObstacleId: progress.equippedObstacleId,
       equippedWorldId: progress.equippedWorldId,
       equippedHatId: progress.equippedHatId,
+      equippedCharacterId: progress.equippedCharacterId,
       unlockedCosmeticIds: progress.unlockedCosmeticIds,
       totalRuns: progress.totalRuns,
       totalJumps: progress.totalJumps,
@@ -1018,10 +1059,12 @@ class ProgressStore {
       CosmeticCategory.obstacle: progress.equippedObstacleId,
       CosmeticCategory.world: progress.equippedWorldId,
       CosmeticCategory.hat: progress.equippedHatId,
+      CosmeticCategory.character: progress.equippedCharacterId,
     }..[cosmetic.category] = cosmetic.id;
     final updated = PlayerProgress(
       coins: unlocked ? progress.coins : progress.coins - cosmetic.price,
       bestScore: progress.bestScore,
+      bestDistanceMeters: progress.bestDistanceMeters,
       equippedSkinId: progress.equippedSkinId,
       unlockedSkinIds: progress.unlockedSkinIds,
       equippedTrailId: equipped[CosmeticCategory.trail]!,
@@ -1029,6 +1072,7 @@ class ProgressStore {
       equippedObstacleId: equipped[CosmeticCategory.obstacle]!,
       equippedWorldId: equipped[CosmeticCategory.world]!,
       equippedHatId: equipped[CosmeticCategory.hat]!,
+      equippedCharacterId: equipped[CosmeticCategory.character]!,
       unlockedCosmeticIds:
           unlocked
               ? progress.unlockedCosmeticIds

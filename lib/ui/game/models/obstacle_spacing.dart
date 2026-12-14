@@ -1,3 +1,5 @@
+import 'game_config.dart';
+
 class ObstacleSpacing {
   double? _lastEnd;
 
@@ -30,10 +32,12 @@ class ObstacleSpacing {
     required double jumpAnticipation,
     required double slideDuration,
     required double playerSize,
+    bool recovery = false,
   }) {
     final jumpTime =
         2 * maximumJumpVelocity / gravity + maximumRecovery + jumpAnticipation;
     final actionTime = jumpTime > slideDuration ? jumpTime : slideDuration;
-    return speed * (actionTime + 0.12) + playerSize;
+    final gap = speed * (actionTime + 0.12) + playerSize;
+    return recovery ? gap * GameConfig.recoveryGapMultiplier : gap;
   }
 }

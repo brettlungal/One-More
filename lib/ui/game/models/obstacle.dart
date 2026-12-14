@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'game_config.dart';
+
 enum ObstacleType { block, spike, pillar, overhead }
 
 class Obstacle {
@@ -43,6 +45,18 @@ class Obstacle {
       floorY - clearanceAt(elapsed) - currentHeight,
       width,
       currentHeight,
+    );
+  }
+
+  Rect hitBoundsAt(double floorY, double elapsed) {
+    final bounds = boundsAt(floorY, elapsed);
+    final width = bounds.width * GameConfig.hazardHitboxScale;
+    final height = bounds.height * GameConfig.hazardHitboxScale;
+    return Rect.fromLTWH(
+      bounds.center.dx - width / 2,
+      bounds.bottom - height,
+      width,
+      height,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:google_mobile_ads/src/ad_instance_manager.dart';
 import 'package:google_mobile_ads/src/ump/user_messaging_codec.dart';
+import 'package:one_more/services/ad_configuration.dart';
 import 'package:one_more/services/ads_service.dart';
 
 class _NoFillError extends LoadAdError {
@@ -31,6 +32,8 @@ void main() {
       );
       final rewardedIds = <int>[];
       final interstitialIds = <int>[];
+      final rewardedUnitIds = <String>[];
+      final interstitialUnitIds = <String>[];
       var allowed = true;
 
       messenger.setMockMethodCallHandler(adsChannel, (call) async {
@@ -39,8 +42,10 @@ void main() {
             return InitializationStatus({});
           case 'loadRewardedAd':
             rewardedIds.add(call.arguments['adId'] as int);
+            rewardedUnitIds.add(call.arguments['adUnitId'] as String);
           case 'loadInterstitialAd':
             interstitialIds.add(call.arguments['adId'] as int);
+            interstitialUnitIds.add(call.arguments['adUnitId'] as String);
         }
         return null;
       });
@@ -76,6 +81,10 @@ void main() {
       await tester.pump();
       expect(rewardedIds, hasLength(1));
       expect(interstitialIds, hasLength(1));
+      expect(rewardedUnitIds, [AdConfiguration.current.unitIds.rewarded]);
+      expect(interstitialUnitIds, [
+        AdConfiguration.current.unitIds.interstitial,
+      ]);
       expect(service.rewardedAdStatus.value, RewardedAdStatus.loading);
 
       await adEvent(rewardedIds.last, 'onAdFailedToLoad', _NoFillError());

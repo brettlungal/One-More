@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import 'ad_configuration.dart';
+
 enum RewardedAdStatus { loading, ready, unavailable }
 
 class AdsService {
@@ -10,28 +12,6 @@ class AdsService {
 
   static final AdsService instance = AdsService._();
 
-  static const _androidRewardedUnitId = String.fromEnvironment(
-    'ADMOB_REWARDED_ANDROID',
-    defaultValue:
-        kReleaseMode
-            ? 'ca-app-pub-9822768977641107/1619557513'
-            : 'ca-app-pub-3940256099942544/5224354917',
-  );
-  static const _iosRewardedUnitId = String.fromEnvironment(
-    'ADMOB_REWARDED_IOS',
-    defaultValue: 'ca-app-pub-3940256099942544/1712485313',
-  );
-  static const _androidInterstitialUnitId = String.fromEnvironment(
-    'ADMOB_INTERSTITIAL_ANDROID',
-    defaultValue:
-        kReleaseMode
-            ? 'ca-app-pub-9822768977641107/8723574809'
-            : 'ca-app-pub-3940256099942544/1033173712',
-  );
-  static const _iosInterstitialUnitId = String.fromEnvironment(
-    'ADMOB_INTERSTITIAL_IOS',
-    defaultValue: 'ca-app-pub-3940256099942544/4411468910',
-  );
   static const _interstitialRunInterval = 3;
 
   final ValueNotifier<RewardedAdStatus> rewardedAdStatus = ValueNotifier(
@@ -234,10 +214,7 @@ class AdsService {
     }
     _rewardedAdLoading = true;
     rewardedAdStatus.value = RewardedAdStatus.loading;
-    final adUnitId =
-        defaultTargetPlatform == TargetPlatform.iOS
-            ? _iosRewardedUnitId
-            : _androidRewardedUnitId;
+    final adUnitId = AdConfiguration.current.unitIds.rewarded;
     try {
       await RewardedAd.load(
         adUnitId: adUnitId,
@@ -274,10 +251,7 @@ class AdsService {
       return;
     }
     _interstitialAdLoading = true;
-    final adUnitId =
-        defaultTargetPlatform == TargetPlatform.iOS
-            ? _iosInterstitialUnitId
-            : _androidInterstitialUnitId;
+    final adUnitId = AdConfiguration.current.unitIds.interstitial;
     try {
       await InterstitialAd.load(
         adUnitId: adUnitId,

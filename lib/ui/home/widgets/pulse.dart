@@ -15,6 +15,7 @@ class Pulse extends StatefulWidget {
     this.trail,
     this.effect,
     this.hat,
+    this.characterId = 'character_bloop',
   });
 
   final bool isAnimating;
@@ -23,6 +24,7 @@ class Pulse extends StatefulWidget {
   final CosmeticItem? trail;
   final CosmeticItem? effect;
   final CosmeticItem? hat;
+  final String characterId;
 
   @override
   State<Pulse> createState() => _PulseState();
@@ -154,6 +156,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
                         ? null
                         : ValueKey('menu-effect-${effect.id}'),
                 size: ballSize,
+                characterId: widget.characterId,
                 color: widget.color,
                 effectIcon: effect?.icon ?? Icons.circle_rounded,
                 glowColor: widget.color.withValues(alpha: 0.35),

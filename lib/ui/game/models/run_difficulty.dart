@@ -1,34 +1,50 @@
-import '../../home/progress_store.dart';
+import 'dart:math' as math;
+
+import 'game_config.dart';
 
 class RunDifficulty {
-  const RunDifficulty({required this.mode, required this.elapsed});
+  const RunDifficulty({required this.elapsed});
 
-  final RunMode mode;
   final double elapsed;
 
   double get progress {
-    final rampDuration = mode == RunMode.sprint ? 60.0 : 120.0;
-    return (elapsed / rampDuration).clamp(0.0, 1.0).toDouble();
+    return (elapsed / 120).clamp(0.0, 1.0).toDouble();
   }
 
-  double get speed =>
-      mode == RunMode.sprint ? 280 + 150 * progress : 230 + 190 * progress;
+  double get speedProgress =>
+      (elapsed / GameConfig.endlessSpeedRampDuration)
+          .clamp(0.0, 1.0)
+          .toDouble();
 
-  double get spawnInterval =>
-      mode == RunMode.sprint ? 1.15 - 0.30 * progress : 1.45 - 0.55 * progress;
+  static const _startingSpeed = 230.0;
+  static const _speedIncrease = 190.0;
+  double get speed => _startingSpeed + _speedIncrease * speedProgress;
+
+  double speedAfterDistance(double distance) {
+    if (!distance.isFinite || distance < 0) {
+      throw ArgumentError.value(
+        distance,
+        'distance',
+        'Must be finite and non-negative.',
+      );
+    }
+    final acceleration = _speedIncrease / GameConfig.endlessSpeedRampDuration;
+    return math.min(
+      _startingSpeed + _speedIncrease,
+      math.sqrt(speed * speed + 2 * acceleration * distance),
+    );
+  }
+
+  double get spawnInterval => 1.45 - 0.55 * progress;
 
   double get bonusCoinChance => 0.08 + 0.32 * progress;
 
-  double get jumpRecovery =>
-      mode == RunMode.sprint ? 0.10 + 0.22 * progress : 0.08 + 0.28 * progress;
+  double get jumpRecovery => 0.08 + 0.28 * progress;
 
-  bool get slidesUnlocked => elapsed >= (mode == RunMode.sprint ? 8 : 18);
+  bool get slidesUnlocked => elapsed >= 18;
 
   double get patternProgress =>
-      ((elapsed - (mode == RunMode.sprint ? 8 : 18)) /
-              (mode == RunMode.sprint ? 52 : 162))
-          .clamp(0.0, 1.0)
-          .toDouble();
+      ((elapsed - 18) / 162).clamp(0.0, 1.0).toDouble();
 
   int get level => 1 + (progress * 4).floor();
 }
